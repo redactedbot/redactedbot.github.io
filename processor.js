@@ -126,15 +126,18 @@ function zeroPhaseBiquad(data, c) {
   const n = data.length;
   if (n < 4) return new Float32Array(data);
   const pad = Math.min(24, n - 1);
-  const extended = new Float32Array(n + pad * 2);
+  let extended = new Float32Array(n + pad * 2);
   for (let i = 0; i < pad; i++) extended[i] = data[pad - i];
   extended.set(data, pad);
   for (let i = 0; i < pad; i++) extended[pad + n + i] = data[n - 2 - i];
   let filtered = onePassBiquad(extended, c);
+  extended = null;
   filtered.reverse();
   filtered = onePassBiquad(filtered, c);
   filtered.reverse();
-  return filtered.slice(pad, pad + n);
+  const result = filtered.slice(pad, pad + n);
+  filtered = null;
+  return result;
 }
 
 function highpassZero(data, freq, fs) { return zeroPhaseBiquad(data, biquadCoefficients('high', freq, fs)); }
@@ -252,10 +255,10 @@ function spectralFlatnessMedian(data) {
   return percentile(flat, 0.5);
 }
 
-function detectBandwidth(data, fs) {
+function detectBandwidth(data, fs, maximumSeconds = 30) {
   const nfft = 4096, hop = 2048;
   if (data.length < nfft) return fs / 2;
-  const maxSamples = Math.min(data.length, fs * 30);
+  const maxSamples = Math.min(data.length, fs * maximumSeconds);
   const start = Math.max(0, Math.floor((data.length - maxSamples) / 2));
   const seg = data.subarray(start, start + maxSamples);
   const frames = Math.max(1, Math.floor((seg.length - nfft) / hop) + 1);
@@ -581,8 +584,10 @@ function redesignBiquad(reference, sampleRate) {
 }
 
 function kWeightMono(signal, sampleRate) {
-  const pre = onePassBiquad(signal, redesignBiquad(BS1770_PRE_FILTER, sampleRate));
-  return onePassBiquad(pre, redesignBiquad(BS1770_RLB_FILTER, sampleRate));
+  let pre = onePassBiquad(signal, redesignBiquad(BS1770_PRE_FILTER, sampleRate));
+  const weighted = onePassBiquad(pre, redesignBiquad(BS1770_RLB_FILTER, sampleRate));
+  pre = null;
+  return weighted;
 }
 
 /**
@@ -731,7 +736,7 @@ export async function processAudio(input, sourceRate, settings) {
   mono = centered;
   input = null;
 
-  const bandwidth = detectBandwidth(mono, sourceRate);
+  const bandwidth = detectBandwidth(mono, sourceRate, settings.mobileMemoryMode ? 8 : 30);
   const preferredRate = chooseRate(sourceRate, bandwidth, ext);
   // iPad Safari has a tighter practical memory budget for large typed-array
   // workloads. Avoid unnecessarily high-rate intermediate buffers there.
