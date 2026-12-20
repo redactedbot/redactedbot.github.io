@@ -73,8 +73,10 @@ test('page keeps the dark-crimson palette and includes an exported-audio wavefor
   assert.match(css, /--page: #090407/);
   assert.match(css, /--accent: #d72e54/);
   assert.match(html, /id="waveformCanvas" class="waveform-canvas"/);
-  assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels } from './waveform.js'"));
-  assert.match(app, /const waveformPeaks = createWaveformPeaks\(samples\)/);
+  assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js'"));
+  assert.match(app, /const waveformPeaks = createWaveformPeaks\(samples, WAVEFORM_MAX_BARS\)/);
+  assert.match(app, /currentWaveformDuration = finalMetrics\.durationSeconds/);
+  assert.match(app, /currentWaveformDuration > 0/);
   assert.match(app, /function drawWaveform\(\)/);
   assert.match(css, /\.waveform-canvas\s*\{/);
   assert.match(app, /currentWaveformPeaks = finalMetrics\.waveformPeaks/);
@@ -106,13 +108,13 @@ test('processing locks every editing and playback control until processing ends'
 test('waveform is derived from decoded export samples and drawn at physical-pixel resolution', async () => {
   const app = await read('app.js');
   const waveform = await read('waveform.js');
-  assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels } from './waveform.js'"));
+  assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js'"));
   assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
   assert.ok(app.includes('const pixelWidth = Math.max(1, Math.round(bounds.width * scale))'));
   assert.ok(app.includes('const firstPeak = Math.floor(x * peakCount / pixelWidth)'));
   assert.ok(app.includes('context.fillRect(x, top, 1, Math.max(1, bottom - top))'));
   assert.ok(app.includes('const sampleCount = samples.length'));
-  assert.match(waveform, /maximumBars = 32768/);
+  assert.match(waveform, /maximumBars = WAVEFORM_MAX_BARS/);
   assert.ok(waveform.includes('waveform[bar * 2] = minimum'));
   assert.ok(waveform.includes('waveform[bar * 2 + 1] = maximum'));
 });
@@ -247,6 +249,14 @@ test('encoded exports are measured after decoding', async () => {
   assert.match(processor, /relativeGate = .* - 10/);
 });
 
+
+test('quality selections survive the post-processing UI refresh and remain format-specific', async () => {
+  const app = await read('app.js');
+  assert.match(app, /const qualitySelections = new Map\(\)/);
+  assert.match(app, /qualitySelections\.set\(format, value\)/);
+  assert.match(app, /const savedValue = qualitySelections\.get\(format\)/);
+  assert.doesNotMatch(app, /els\.quality\.value = String\(config\.value\)/);
+});
 
 test('OGG settings accept Q0-Q10 and pass the selected value to libvorbis', async () => {
   const [app, formatsText] = await Promise.all([
