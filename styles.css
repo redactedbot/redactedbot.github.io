@@ -789,7 +789,6 @@ audio {
 .queue-add { min-height: 32px; padding: 0 10px; font-size: 12px; }
 
 
-/* Reorderable audio waveform queue */
 .queue-file-heading { min-width: 0; }
 .queue-waveform { display: block; width: 100%; height: 44px; margin-top: 7px; border: 1px solid #3b202a; border-radius: 6px; background: #10070c; }
 .selected-file-item { align-items: center; transition: border-color .12s ease, background .12s ease, opacity .12s ease; }
