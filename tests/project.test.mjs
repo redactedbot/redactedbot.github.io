@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('GitHub Pages entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', '.nojekyll']) {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', '.nojekyll', 'tests/audio-math.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -32,6 +32,8 @@ test('encoded exports are measured after decoding', async () => {
   const processor = await read('processor.js');
   assert.match(app, /async function measureEncodedOutput/);
   assert.match(app, /Verifying exported levels/);
+  assert.match(app, /const maxLevelPasses = 8/);
+  assert.match(app, /Targets verified/);
   assert.match(app, /waitForMeasurement\(/);
   assert.match(processor, /type === 'measure'/);
   assert.match(processor, /measuredLufs: measureLufs\(samples, sampleRate\)/);
