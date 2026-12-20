@@ -6,7 +6,8 @@ The public GitHub Pages entry point remains `index.html`. It loads `styles.css` 
 
 ## Main components
 
-- `app.js` owns file selection, UI state, FFmpeg WebAssembly communication, format selection, export, and post-encode verification.
+- `app.js` owns audio/video file selection, UI state, FFmpeg WebAssembly communication, format selection, export, and post-encode verification.
+- `media-input.js` classifies supported audio and video files before they enter the FFmpeg pipeline.
 - `processor.js` runs the DSP pipeline in a Web Worker and measures decoded exports.
 - `ffmpeg-worker.js` hosts the FFmpeg WebAssembly core in a separate worker.
 - `styles.css` contains the responsive dark-crimson interface.
@@ -16,13 +17,13 @@ The public GitHub Pages entry point remains `index.html`. It loads `styles.css` 
 
 ## Data flow
 
-1. A selected audio file is decoded locally by FFmpeg.
+1. A selected audio file is decoded locally by FFmpeg, or a video file is demuxed and its first audio stream is decoded by FFmpeg. Video frames are not rendered or included in the output.
 2. The DSP worker prepares the master and returns floating-point samples.
 3. FFmpeg encodes the selected output format.
 4. Redacted Bot decodes the exported file and calculates BS.1770-5-style integrated mono loudness, sample peak, RMS level, and crest factor.
 5. Up to eight correction passes start from the uncompressed processed master; the result is reported as verified only when the loudness and peak tolerances are satisfied.
 
-The current processing path downmixes the selected audio stream to mono; stereo imaging is not preserved. The application flow does not include an audio upload endpoint.
+The current processing path extracts the first audio stream from a selected video, then downmixes the selected audio stream to mono; stereo imaging is not preserved. The application flow does not include an audio upload endpoint.
 
 ## iPad and mobile Safari memory handling
 
