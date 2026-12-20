@@ -1,5 +1,5 @@
 import { getMediaInputKind, isSupportedMediaFile } from './media-input.js';
-import { createWaveformPeaks } from './waveform.js';
+import { createWaveformPeaks, createWaveformPeaksFromChannels, trimBoundarySilence } from './waveform.js';
 
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -11,7 +11,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFiles = [];
@@ -21,11 +21,6 @@ let ffmpegPromise = null;
 let ffmpegCoreBlobURLs = [];
 let currentOutputUrl = null;
 let currentWaveformPeaks = null;
-let previewAudioContext = null;
-let previewSourceNode = null;
-let previewGainNode = null;
-let previewAudioGraphAttempted = false;
-let previousPreviewVolume = 1;
 let activeWorker = null;
 let activeLogHandler = null;
 let activeProgressHandler = null;
@@ -108,66 +103,16 @@ function syncPlayerUI() {
   const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
   const fraction = duration > 0 ? Math.min(1, current / duration) : 0;
 
-  const previewVolume = previewGainNode ? previewGainNode.gain.value : audio.volume;
-  const previewMuted = previewGainNode ? previewVolume <= 0 : audio.muted || previewVolume <= 0;
-  const canSetPreviewVolume = !IS_IOS_DEVICE || Boolean(previewGainNode);
-
   els.playerPlay.disabled = busy || !hasSource;
   els.playerSeek.disabled = busy || !hasSource || duration <= 0;
-  els.playerMute.disabled = busy || !hasSource || !canSetPreviewVolume;
-  els.playerVolume.disabled = busy || !hasSource || !canSetPreviewVolume;
-  els.playerVolumeHint.textContent = canSetPreviewVolume ? 'Volume' : 'Use device volume buttons';
   els.playerPlayIcon.textContent = audio.paused ? '▶' : 'Ⅱ';
   els.playerPlayText.textContent = audio.paused ? 'Play' : 'Pause';
   els.playerPlay.setAttribute('aria-label', audio.paused ? 'Play audio' : 'Pause audio');
   els.playerCurrent.textContent = formatDuration(current);
   els.playerDuration.textContent = formatDuration(duration);
   els.playerSeek.value = String(Math.round(fraction * 1000));
-  els.playerVolume.value = String(previewMuted ? 0 : previewVolume);
-  els.playerMute.textContent = previewMuted ? 'Unmute' : 'Mute';
-  els.playerMute.setAttribute('aria-label', previewMuted ? 'Unmute audio' : 'Mute audio');
   els.playerSeek.style.setProperty('--player-progress', `${fraction * 100}%`);
   drawWaveform();
-}
-
-function ensurePreviewAudioGraph() {
-  if (previewGainNode) return true;
-  if (previewAudioGraphAttempted) return false;
-  previewAudioGraphAttempted = true;
-
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (typeof AudioContextClass !== 'function') return false;
-
-  let context = null;
-  try {
-    context = new AudioContextClass();
-    const source = context.createMediaElementSource(els.resultAudio);
-    const gain = context.createGain();
-    gain.gain.value = 1;
-    source.connect(gain);
-    gain.connect(context.destination);
-    previewAudioContext = context;
-    previewSourceNode = source;
-    previewGainNode = gain;
-    return true;
-  } catch {
-    if (context && context.state !== 'closed') {
-      try { context.close(); } catch {}
-    }
-    return false;
-  }
-}
-
-function setPreviewVolume(value) {
-  const safeVolume = Math.max(0, Math.min(1, Number(value)));
-  if (previewGainNode) {
-    previewGainNode.gain.value = safeVolume;
-  } else if (!IS_IOS_DEVICE) {
-    els.resultAudio.volume = safeVolume;
-    els.resultAudio.muted = safeVolume === 0;
-  }
-  if (safeVolume > 0) previousPreviewVolume = safeVolume;
-  syncPlayerUI();
 }
 
 function stopPreviewPlayback() {
@@ -216,10 +161,6 @@ async function togglePlayback() {
   if (busy || !audio.src) return;
   if (audio.paused) {
     try {
-      ensurePreviewAudioGraph();
-      if (previewAudioContext && previewAudioContext.state === 'suspended') {
-        await previewAudioContext.resume();
-      }
       if (busy || !audio.src) return;
       await audio.play();
     } catch {
@@ -252,60 +193,96 @@ function setProgress(stage, percent, detail = '') {
 
 const queueWaveformCache = new Map();
 let queueWaveformContext = null;
+let queueWaveformDecodeQueue = Promise.resolve();
+let queueWaveformId = 0;
 let queueDragIndex = null;
 
 function drawQueueWaveform(canvas, peaks) {
-  const width = Math.max(1, Math.floor(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 2)));
-  const height = Math.max(1, Math.floor(canvas.clientHeight * Math.min(window.devicePixelRatio || 1, 2)));
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.max(1, Math.floor(canvas.clientWidth * scale));
+  const height = Math.max(1, Math.floor(canvas.clientHeight * scale));
   if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#10070c';
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = '#3b202a';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke();
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = '#10070c';
+  context.fillRect(0, 0, width, height);
+  const center = height / 2;
+  context.strokeStyle = '#3b202a';
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(0, center);
+  context.lineTo(width, center);
+  context.stroke();
   if (!peaks?.length) {
-    ctx.fillStyle = '#805064';
-    for (let x = 3; x < width; x += 7) ctx.fillRect(x, height / 2 - 1, 2, 2);
+    context.fillStyle = '#805064';
+    for (let x = 3; x < width; x += 7) context.fillRect(x, center - 1, 2, 2);
     return;
   }
-  const step = width / peaks.length;
-  ctx.fillStyle = '#d94b78';
-  for (let i = 0; i < peaks.length; i++) {
-    const amplitude = Math.max(1, (peaks[i] || 0) * height * .46);
-    ctx.fillRect(Math.floor(i * step), (height - amplitude) / 2, Math.max(1, Math.ceil(step)), amplitude);
+  const peakCount = Math.floor(peaks.length / 2);
+  const halfHeight = Math.max(1, height * 0.46);
+  context.fillStyle = '#d94b78';
+  for (let x = 0; x < width; x++) {
+    const first = Math.floor(x * peakCount / width);
+    const after = Math.max(first + 1, Math.floor((x + 1) * peakCount / width));
+    let minimum = Infinity;
+    let maximum = -Infinity;
+    for (let index = first; index < Math.min(peakCount, after); index++) {
+      minimum = Math.min(minimum, peaks[index * 2]);
+      maximum = Math.max(maximum, peaks[index * 2 + 1]);
+    }
+    if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) continue;
+    const top = center - Math.max(-1, Math.min(1, maximum)) * halfHeight;
+    const bottom = center - Math.max(-1, Math.min(1, minimum)) * halfHeight;
+    context.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
 }
 
-async function loadQueueWaveform(file) {
+async function decodeQueueWaveformWithFFmpeg(file) {
+  const id = ++queueWaveformId;
+  const extension = (file.name.match(/\\.([a-z0-9]+)$/i)?.[1] || 'media').toLowerCase().replace(/[^a-z0-9]/g, '') || 'media';
+  const inputName = `queue-waveform-${id}.${extension}`;
+  const outputName = `queue-waveform-${id}.f32`;
+  const engine = await ensureFFmpeg({ quiet: true });
+  try {
+    await engine.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
+    const code = await engine.exec(['-hide_banner', '-loglevel', 'error', '-i', inputName, '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '12000', '-f', 'f32le', '-acodec', 'pcm_f32le', outputName]);
+    if (code !== 0) throw new Error('The audio stream could not be decoded for its waveform.');
+    const bytes = await engine.readFile(outputName);
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 4 || bytes.byteLength % 4 !== 0) throw new Error('The decoded waveform data is incomplete.');
+    const samples = bytes.byteOffset % 4 === 0
+      ? new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4)
+      : new Float32Array(bytes.slice().buffer);
+    return { peaks: createWaveformPeaks(samples, 1600), duration: samples.length / 12000 };
+  } finally {
+    try { await engine.deleteFile(inputName); } catch {}
+    try { await engine.deleteFile(outputName); } catch {}
+  }
+}
+
+function loadQueueWaveform(file) {
   if (queueWaveformCache.has(file)) return;
   queueWaveformCache.set(file, { status: 'loading', peaks: null });
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new Error('Audio preview is unavailable in this browser.');
-    if (!queueWaveformContext || queueWaveformContext.state === 'closed') queueWaveformContext = new AudioContextClass();
-    const buffer = await queueWaveformContext.decodeAudioData(await file.arrayBuffer());
-    const channelCount = Math.max(1, buffer.numberOfChannels);
-    const channelData = Array.from({ length: channelCount }, (_, channel) => buffer.getChannelData(channel));
-    const count = Math.min(1200, Math.max(180, Math.ceil(buffer.duration * 24)));
-    const peaks = new Float32Array(count);
-    for (let bar = 0; bar < count; bar++) {
-      const first = Math.floor(bar * buffer.length / count);
-      const last = Math.max(first + 1, Math.floor((bar + 1) * buffer.length / count));
-      let peak = 0;
-      for (const samples of channelData) {
-        for (let i = first; i < Math.min(last, buffer.length); i++) peak = Math.max(peak, Math.abs(samples[i]));
-      }
-      peaks[bar] = peak;
+  const task = queueWaveformDecodeQueue.then(async () => {
+    let result;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error('Browser decoding is unavailable.');
+      if (!queueWaveformContext || queueWaveformContext.state === 'closed') queueWaveformContext = new AudioContextClass();
+      const buffer = await queueWaveformContext.decodeAudioData(await file.arrayBuffer());
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
+      const count = Math.min(1600, Math.max(240, Math.ceil(buffer.duration * 30)));
+      result = { peaks: createWaveformPeaksFromChannels(channels, count), duration: buffer.duration };
+    } catch {
+      result = await decodeQueueWaveformWithFFmpeg(file);
     }
-    queueWaveformCache.set(file, { status: 'ready', peaks, duration: buffer.duration });
+    queueWaveformCache.set(file, { status: 'ready', ...result });
     if (selectedFiles.includes(file)) renderSelectedFiles();
-  } catch {
+  }).catch(() => {
     queueWaveformCache.set(file, { status: 'unavailable', peaks: null });
     if (selectedFiles.includes(file)) renderSelectedFiles();
-  }
+  });
+  queueWaveformDecodeQueue = task;
 }
 
 function renderSelectedFiles() {
@@ -339,6 +316,16 @@ function renderSelectedFiles() {
     details.append(topLine, meta, canvas);
     const actions = document.createElement('div');
     actions.className = 'selected-file-actions';
+    const moveUp = document.createElement('button');
+    moveUp.type = 'button'; moveUp.className = 'queue-button'; moveUp.textContent = '↑';
+    moveUp.setAttribute('aria-label', `Move ${file.name} earlier`);
+    moveUp.disabled = index === 0 || busy;
+    moveUp.addEventListener('click', () => moveSelectedFile(index, -1));
+    const moveDown = document.createElement('button');
+    moveDown.type = 'button'; moveDown.className = 'queue-button'; moveDown.textContent = '↓';
+    moveDown.setAttribute('aria-label', `Move ${file.name} later`);
+    moveDown.disabled = index === selectedFiles.length - 1 || busy;
+    moveDown.addEventListener('click', () => moveSelectedFile(index, 1));
     const drag = document.createElement('button');
     drag.type = 'button'; drag.className = 'queue-button queue-drag-handle'; drag.textContent = '⠿';
     drag.setAttribute('aria-label', `Drag ${file.name} to change playback order`);
@@ -354,7 +341,7 @@ function renderSelectedFiles() {
     remove.type = 'button'; remove.className = 'queue-button queue-remove'; remove.textContent = '×';
     remove.setAttribute('aria-label', `Remove ${file.name}`);
     remove.addEventListener('click', () => removeSelectedFile(index));
-    actions.append(drag, remove);
+    actions.append(moveUp, moveDown, drag, remove);
     item.append(details, actions);
     els.selectedFilesList.append(item);
     if (!waveform) loadQueueWaveform(file);
@@ -580,13 +567,13 @@ class FFmpegBrowserClient {
   }
 }
 
-async function ensureFFmpeg() {
+async function ensureFFmpeg(options = {}) {
   if (ffmpeg) return ffmpeg;
   if (ffmpegPromise) return ffmpegPromise;
   ffmpegPromise = (async () => {
     let instance = null;
     try {
-      setProgress('Loading audio engine', 2, 'Downloading the browser-based audio engine the first time it is used');
+      if (!options.quiet) setProgress('Loading audio engine', 2, 'Downloading the browser-based audio engine the first time it is used');
       const coreURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.js`, 'text/javascript');
       const wasmURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm');
       instance = new FFmpegBrowserClient();
@@ -773,6 +760,7 @@ async function processSelectedFile() {
   const verifyName = 'level-check.f32';
   let worker = null;
   try {
+    await queueWaveformDecodeQueue;
     const engine = await ensureFFmpeg();
     let sourceRate = null;
     const decodedParts = [];
@@ -819,12 +807,14 @@ async function processSelectedFile() {
       try { await engine.deleteFile(rawName); } catch {}
       try { await engine.deleteFile(inputName); } catch {}
     }
-    const combinedLength = decodedParts.reduce((total, part) => total + part.length, 0);
+    const trimmedParts = decodedParts.map((part) => trimBoundarySilence(part, sourceRate));
+    const combinedLength = trimmedParts.reduce((total, part) => total + part.samples.length, 0);
     if (!combinedLength || !sourceRate) throw new Error('No audio samples were decoded from the selected files.');
     let samples = new Float32Array(combinedLength);
     let sampleOffset = 0;
-    for (const part of decodedParts) { samples.set(part, sampleOffset); sampleOffset += part.length; }
+    for (const part of trimmedParts) { samples.set(part.samples, sampleOffset); sampleOffset += part.samples.length; }
     decodedParts.length = 0;
+    trimmedParts.length = 0;
     setProgress('Combining playback order', 12,
       `${filesToProcess.length} files · ${formatDuration(samples.length / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
     worker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
@@ -1023,17 +1013,7 @@ els.playerSeek.addEventListener('change', () => {
     els.resultAudio.currentTime = duration * (Number(els.playerSeek.value) / 1000);
   }
 });
-els.playerMute.addEventListener('click', () => {
-  if (busy) return;
-  const currentVolume = previewGainNode ? previewGainNode.gain.value : els.resultAudio.volume;
-  const isMuted = previewGainNode ? currentVolume <= 0 : els.resultAudio.muted || currentVolume <= 0;
-  setPreviewVolume(isMuted ? previousPreviewVolume : 0);
-});
-els.playerVolume.addEventListener('input', () => {
-  if (busy) return;
-  setPreviewVolume(els.playerVolume.value);
-});
-for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'volumechange', 'emptied']) {
+for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'emptied']) {
   els.resultAudio.addEventListener(eventName, syncPlayerUI);
 }
 els.processButton.addEventListener('click', processSelectedFile);
@@ -1045,9 +1025,6 @@ syncPlayerUI();
 
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
-  if (previewAudioContext && previewAudioContext.state !== 'closed') {
-    try { previewAudioContext.close(); } catch {}
-  }
   if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
   if (activeWorker) activeWorker.terminate();
   if (ffmpeg) {
