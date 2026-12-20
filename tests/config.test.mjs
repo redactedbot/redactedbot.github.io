@@ -16,7 +16,13 @@ test('loudness configuration documents supported ranges', async () => {
   const levels = await readJson('config/level-targets.json');
   assert.equal(levels.lufs.min, -30);
   assert.equal(levels.lufs.max, 20);
-  assert.equal(levels.verification.maximumCorrectionPasses, 4);
+  assert.equal(levels.peak.max, 0);
+  assert.equal(levels.verification.maximumCorrectionPasses, 8);
+  assert.equal(levels.verification.method, 'ITU-R BS.1770-5 Annex 1 K-weighted integrated loudness for the mono export');
+  assert.equal(levels.verification.blockDurationMs, 400);
+  assert.equal(levels.verification.blockOverlapPercent, 75);
+  assert.equal(levels.verification.absoluteGateLufs, -70);
+  assert.equal(levels.verification.relativeGateLu, -10);
   assert.equal(levels.verification.peakLimitHasPriority, true);
 });
 
