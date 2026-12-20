@@ -38,7 +38,7 @@ test('digital silence is below the absolute loudness gate', () => {
 
 test('the relative gate largely ignores a long silent tail', () => {
   const sampleRate = 48000;
-  const programme = sine(sampleRate, 5, 0.2);
+  const programme = sine(sampleRate, 20, 0.2);
   const withSilence = new Float32Array(programme.length + sampleRate * 3);
   withSilence.set(programme);
   const original = measureLufs(programme, sampleRate);
