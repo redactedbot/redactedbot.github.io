@@ -628,7 +628,12 @@ export async function processAudio(input, sourceRate, settings) {
   if (targetCeiling != null && (!Number.isFinite(targetCeiling) || targetCeiling < -30 || targetCeiling > 30)) throw new Error('Peak ceiling must be between -30 and +30 dBFS.');
   if (targetCeiling == null && !['ogg', 'wav', 'opus'].includes(ext)) targetCeiling = -0.1;
   if (targetCeiling != null && targetCeiling > 0 && !['ogg', 'wav', 'opus'].includes(ext)) targetCeiling = -0.1;
-  const finalMix = finalLufsAndCeiling(cleanMaster, fs, targetLufs, targetCeiling);
+  // Lossy codecs can change decoded sample peaks slightly. Leave a small
+  // pre-encode margin, then the export pipeline measures and uses that margin
+  // to match the requested loudness without crossing the user's peak ceiling.
+  const codecSafetyDb = ['ogg', 'opus', 'mp3', 'm4a'].includes(ext) && targetCeiling != null ? 0.4 : 0;
+  const processingCeiling = targetCeiling == null ? null : targetCeiling - codecSafetyDb;
+  const finalMix = finalLufsAndCeiling(cleanMaster, fs, targetLufs, processingCeiling);
   const measuredLufs = measureLufs(finalMix, fs);
   const measuredPeak = ampToDb(maxAbs(finalMix));
   reportProgress('Ready to export', 92, 'Encoding the finished audio file');
@@ -648,7 +653,27 @@ export async function processAudio(input, sourceRate, settings) {
 
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
   self.onmessage = (event) => {
-    if (event.data?.type !== 'process') return;
+    const type = event.data?.type;
+    if (type === 'measure') {
+      try {
+        const samples = new Float32Array(event.data.samples);
+        const sampleRate = Number(event.data.sampleRate);
+        if (!samples.length || !Number.isFinite(sampleRate) || sampleRate < 8000) {
+          throw new Error('The encoded audio could not be measured.');
+        }
+        self.postMessage({
+          type: 'measured',
+          result: {
+            measuredLufs: measureLufs(samples, sampleRate),
+            measuredPeak: ampToDb(maxAbs(samples)),
+          },
+        });
+      } catch (error) {
+        self.postMessage({ type: 'error', message: error?.message || String(error) });
+      }
+      return;
+    }
+    if (type !== 'process') return;
     processAudio(new Float32Array(event.data.samples), event.data.sourceRate, event.data.settings).then((result) => {
       const buffer = result.samples.buffer;
       delete result.samples;
