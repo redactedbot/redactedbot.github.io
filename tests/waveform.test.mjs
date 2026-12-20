@@ -70,5 +70,5 @@ test('long combined exports retain a high-resolution waveform and preserve their
   assert.equal(peaks[0], -0.75);
   assert.equal(peaks[1], -0.75);
   assert.equal(peaks[peaks.length - 2], 0);
-  assert.equal(peaks[peaks.length - 1], 0.95);
+  assert.ok(Math.abs(peaks[peaks.length - 1] - 0.95) < 1e-6);
 });
