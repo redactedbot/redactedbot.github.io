@@ -209,6 +209,29 @@ test('every export downloads with the Audio filename and completion has no detai
   assert.doesNotMatch(html, /id="resultNote"/);
   assert.match(html, /aria-label="Full waveform of the exported audio, fitted to the available width"/);
 });
+
+test('Roblox FLAC method selector creates only Creator Hub documented channel layouts', async () => {
+  const [html, app, formatsText] = await Promise.all([
+    read('index.html'), read('app.js'), read('config/export-formats.json')
+  ]);
+  const formats = JSON.parse(formatsText);
+  assert.match(html, /id="robloxLayoutCard" hidden/);
+  assert.match(html, /id="robloxLayout"/);
+  assert.match(html, /option value="mono"/);
+  assert.match(html, /option value="stereo"/);
+  assert.match(html, /option value="3\\.0"/);
+  assert.match(html, /option value="5\\.1"/);
+  assert.match(app, /els\.robloxLayoutCard\.hidden = format !== 'roblox-flac'/);
+  assert.match(app, /const channelLayout = format === 'roblox-flac' \? els\.robloxLayout\.value : 'mono'/);
+  assert.match(app, /pan=stereo\|FL=c0\|FR=c0/);
+  assert.match(app, /pan=3\.0\|FL=0\*c0\|FR=0\*c0\|FC=c0/);
+  assert.match(app, /pan=5\.1\|FL=0\*c0\|FR=0\*c0\|FC=c0\|LFE=0\*c0\|BL=0\*c0\|BR=0\*c0/);
+  assert.match(app, /args\.push\('-af', layout\.filter\)/);
+  assert.match(app, /els\.resultLayout\.textContent/);
+  assert.deepEqual(formats['roblox-flac'].channelLayouts, { mono: 1, stereo: 2, '3.0': 3, '5.1': 6 });
+  assert.equal(formats['roblox-flac'].defaultChannelLayout, 'mono');
+});
+
 test('application DOM lookups are backed by HTML IDs', async () => {
   const [html, app] = await Promise.all([read('index.html'), read('app.js')]);
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));

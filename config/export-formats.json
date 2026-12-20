@@ -80,6 +80,13 @@
     "bitDepth": 24,
     "sampleRateHz": 48000,
     "channels": 1,
-    "targetPlatform": "Roblox"
+    "targetPlatform": "Roblox",
+    "channelLayouts": {
+      "mono": 1,
+      "stereo": 2,
+      "3.0": 3,
+      "5.1": 6
+    },
+    "defaultChannelLayout": "mono"
   }
 }

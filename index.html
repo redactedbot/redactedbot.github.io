@@ -49,7 +49,7 @@
                 <option value="ogg" selected>OGG Vorbis</option>
                 <option value="wav">WAV · 32-bit float</option>
                 <option value="flac">FLAC · 24-bit</option>
-                <option value="roblox-flac">Roblox Upload · FLAC (24-bit · 48 kHz mono)</option>
+                <option value="roblox-flac">Roblox Upload · FLAC (24-bit · 48 kHz)</option>
                 <option value="mp3">MP3</option>
                 <option value="m4a">M4A · AAC</option>
                 <option value="opus">Opus</option>
@@ -72,6 +72,20 @@
               </select>
             </div>
             <div id="qualityHelp" class="field-help">Higher values use more bits for better quality.</div>
+          </div>
+
+          <div class="setting-card" id="robloxLayoutCard" hidden>
+            <label class="field-label" for="robloxLayout">Method</label>
+            <div class="select-wrap">
+              <select id="robloxLayout" aria-describedby="robloxLayoutHelp">
+                <option value="mono" selected>Mono · 1 channel</option>
+                <option value="stereo">Stereo 2.0 · 2 channels</option>
+                <option value="3.0">3.0 · 3 channels</option>
+                <option value="5.1">5.1 surround · 6 channels</option>
+              </select>
+              <span class="select-chevron" aria-hidden="true">⌄</span>
+            </div>
+            <div id="robloxLayoutHelp" class="field-help">Mono is recommended. Other choices use standard channel layouts accepted by Roblox.</div>
           </div>
 
           <div class="setting-card">
@@ -119,6 +133,7 @@
             <div><span>Crest factor</span><strong id="resultCrest">—</strong></div>
             <div><span>DC offset</span><strong id="resultDc">—</strong></div>
             <div><span>Sample rate</span><strong id="resultRate">—</strong></div>
+            <div><span>Output layout</span><strong id="resultLayout">—</strong></div>
             <div><span>Duration</span><strong id="resultDuration">—</strong></div>
             <div><span>Mix profile</span><strong id="resultProfile">—</strong></div>
             <div><span>Automatic tonal EQ</span><strong id="resultTonalEq">—</strong></div>

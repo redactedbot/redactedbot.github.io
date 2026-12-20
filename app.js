@@ -9,10 +9,10 @@ const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
 const $ = (id) => document.getElementById(id);
 const els = {
   fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), selectedFilesList: $('selectedFilesList'), addMoreFiles: $('addMoreFiles'), removeFile: $('removeFile'),
-  format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityLabel: $('qualityLabel'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
+  format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityLabel: $('qualityLabel'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'), robloxLayoutCard: $('robloxLayoutCard'), robloxLayout: $('robloxLayout'), robloxLayoutHelp: $('robloxLayoutHelp'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultLayout: $('resultLayout'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFiles = [];
@@ -29,6 +29,13 @@ let activeProgressHandler = null;
 let busy = false;
 const qualitySelections = new Map();
 let qualityUIFormat = null;
+
+const ROBLOX_CHANNEL_LAYOUTS = Object.freeze({
+  mono: { label: 'Mono · 1 channel', channels: 1, filter: null, help: 'One standard mono channel. Recommended for ordinary mono audio.' },
+  stereo: { label: 'Stereo 2.0 · 2 channels', channels: 2, filter: 'pan=stereo|FL=c0|FR=c0', help: 'The mono source is placed equally in the left and right channels (dual mono).' },
+  '3.0': { label: '3.0 · 3 channels', channels: 3, filter: 'pan=3.0|FL=0*c0|FR=0*c0|FC=c0', help: 'The mono source is routed to the front-center channel. Left and right channels are silent.' },
+  '5.1': { label: '5.1 surround · 6 channels', channels: 6, filter: 'pan=5.1|FL=0*c0|FR=0*c0|FC=c0|LFE=0*c0|BL=0*c0|BR=0*c0', help: 'The mono source is routed to the center channel. LFE, left/right, and rear channels are silent.' }
+});
 
 
 function humanBytes(bytes) {
@@ -479,13 +486,18 @@ function qualityDisplayValue(format, value) {
   return `${value}k`;
 }
 
+function updateRobloxLayoutHelp() {
+  const layout = ROBLOX_CHANNEL_LAYOUTS[els.robloxLayout.value];
+  els.robloxLayoutHelp.textContent = layout?.help || 'Choose one of the documented Roblox channel layouts.';
+}
+
 function updateQualityUI() {
   const format = els.format.value;
   const configs = {
     ogg: { min: 0, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale 0 to 10 · Default Q6', help: 'Q0 is the lowest quality; Q10 is the highest quality.' },
     wav: { fixed: true, description: 'Lossless · 32-bit floating-point PCM', help: 'WAV exports full-precision floating-point audio. There is no quality slider.' },
     flac: { min: 0, max: 12, step: 1, value: 5, label: 'Compression level', description: 'Lossless · 24-bit audio · Compression 0 to 12', help: 'Higher levels make smaller files and take longer to encode; audio quality is unchanged.' },
-    'roblox-flac': { fixed: true, label: 'Roblox upload preset', description: 'Lossless FLAC · 24-bit · mono · 48 kHz', help: 'Uses fixed FLAC compression level 12. The compression setting changes file size and encoding time, not audio quality or loudness.' },
+    'roblox-flac': { fixed: true, label: 'Roblox upload preset', description: 'Lossless FLAC · 24-bit · 48 kHz · supported channel layouts', help: 'Uses fixed FLAC compression level 12. The compression setting changes file size and encoding time, not audio quality or loudness.' },
     mp3: { min: 0, max: 9, step: 1, value: 2, label: 'MP3 VBR quality', description: 'Lossy · VBR quality 0 to 9, or 320 kbps CBR', help: 'VBR 0 is highest quality; VBR 9 prioritizes smaller files. CBR can be set to 320 kbps.' },
     m4a: { min: 64, max: 320, step: 16, value: 192, label: 'AAC bitrate', description: 'Lossy · AAC bitrate 64 to 320 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' },
     opus: { min: 32, max: 256, step: 8, value: 128, label: 'Opus bitrate', description: 'Lossy · Opus bitrate 32 to 256 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' }
@@ -499,6 +511,8 @@ function updateQualityUI() {
   }
 
   els.formatDescription.textContent = config.description;
+  els.robloxLayoutCard.hidden = format !== 'roblox-flac';
+  updateRobloxLayoutHelp();
   els.qualityLabel.textContent = config.label || 'Quality';
   els.qualityCard.classList.toggle('disabled', Boolean(config.fixed));
   els.qualityControl.hidden = Boolean(config.fixed) || format === 'mp3' && els.mp3Mode.value === '320';
@@ -565,11 +579,16 @@ function getSettings() {
   const targetLufs = Number(els.targetLufs.value);
   if (targetLufs < -30 || targetLufs > 20) throw new Error('Target loudness must be between −30 and +20 LUFS.');
 
+  const channelLayout = format === 'roblox-flac' ? els.robloxLayout.value : 'mono';
+  if (format === 'roblox-flac' && !Object.hasOwn(ROBLOX_CHANNEL_LAYOUTS, channelLayout)) {
+    throw new Error('Choose a supported Roblox channel layout.');
+  }
+
   const targetDbfs = els.targetDbfs.value.trim();
   if (targetDbfs !== '' && (!Number.isFinite(Number(targetDbfs)) || Number(targetDbfs) < -30 || Number(targetDbfs) > 0)) {
     throw new Error('Peak ceiling must be between −30 and 0 dBFS.');
   }
-  return { format, quality: qualityValue, targetLufs, targetDbfs };
+  return { format, quality: qualityValue, targetLufs, targetDbfs, channelLayout };
 }
 
 async function fetchAsBlobURL(url, mime) {
@@ -768,6 +787,11 @@ function outputConfig(settings, sampleRate) {
   const args = ['-hide_banner', '-loglevel', 'error', '-f', 'f32le', '-ar', String(sampleRate), '-ac', '1'];
   
   args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
+  if (format === 'roblox-flac') {
+    const layout = ROBLOX_CHANNEL_LAYOUTS[settings.channelLayout || 'mono'];
+    if (!layout) throw new Error('Choose a supported Roblox channel layout.');
+    if (layout.filter) args.push('-af', layout.filter);
+  }
   if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
   else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
   else if (format === 'flac' || format === 'roblox-flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(format === 'roblox-flac' ? 12 : Math.round(quality)));
@@ -970,6 +994,7 @@ async function processSelectedFile() {
     els.resultCrest.textContent = `${finalMetrics.crestFactor.toFixed(2)} dB`;
     els.resultDc.textContent = `${finalMetrics.dcOffsetDbfs.toFixed(2)} dBFS`;
     els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
+    els.resultLayout.textContent = (ROBLOX_CHANNEL_LAYOUTS[settings.format === 'roblox-flac' ? settings.channelLayout : 'mono'] || ROBLOX_CHANNEL_LAYOUTS.mono).label;
     els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
     const trackTonalCorrections = processed.trackTonalCorrections || [processed.tonalCorrection || { bassDb: 0, trebleDb: 0 }];
@@ -1036,6 +1061,10 @@ els.format.addEventListener('change', () => {
 els.mp3Mode.addEventListener('change', () => {
   stopPreviewPlayback();
   updateQualityUI();
+});
+els.robloxLayout.addEventListener('change', () => {
+  stopPreviewPlayback();
+  updateRobloxLayoutHelp();
 });
 els.targetLufs.addEventListener('input', stopPreviewPlayback);
 els.targetDbfs.addEventListener('input', stopPreviewPlayback);

@@ -39,6 +39,8 @@ test('export format configuration documents source sample-rate policy and codec 
   assert.equal(formats['roblox-flac'].lossless, true);
   assert.equal(formats['roblox-flac'].sampleRateHz, 48000);
   assert.equal(formats['roblox-flac'].channels, 1);
+  assert.deepEqual(formats['roblox-flac'].channelLayouts, { mono: 1, stereo: 2, '3.0': 3, '5.1': 6 });
+  assert.equal(formats['roblox-flac'].defaultChannelLayout, 'mono');
   assert.equal(formats['roblox-flac'].compressionLevel, 12);
 });
 
