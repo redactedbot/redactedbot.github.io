@@ -219,8 +219,8 @@ test('Roblox FLAC method selector creates only Creator Hub documented channel la
   assert.match(html, /id="robloxLayout"/);
   assert.match(html, /option value="mono"/);
   assert.match(html, /option value="stereo"/);
-  assert.match(html, /option value="3\\.0"/);
-  assert.match(html, /option value="5\\.1"/);
+  assert.ok(html.includes('<option value="3.0">'));
+  assert.ok(html.includes('<option value="5.1">'));
   assert.match(app, /els\.robloxLayoutCard\.hidden = format !== 'roblox-flac'/);
   assert.match(app, /const channelLayout = format === 'roblox-flac' \? els\.robloxLayout\.value : 'mono'/);
   assert.match(app, /pan=stereo\|FL=c0\|FR=c0/);
