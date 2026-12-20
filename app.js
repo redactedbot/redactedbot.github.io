@@ -1,4 +1,5 @@
 import { getMediaInputKind, isSupportedMediaFile } from './media-input.js';
+import { createWaveformPeaks } from './waveform.js';
 
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -46,31 +47,6 @@ function formatDuration(seconds) {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}` : `${minutes}:${String(secs).padStart(2, '0')}`;
 }
 
-function createWaveformPeaks(samples, maximumBars = 720) {
-  if (!(samples instanceof Float32Array) || !samples.length) return new Float32Array(0);
-  const barCount = Math.min(maximumBars, samples.length);
-  const waveform = new Float32Array(barCount * 2);
-  for (let bar = 0; bar < barCount; bar++) {
-    const start = Math.floor(bar * samples.length / barCount);
-    const end = Math.max(start + 1, Math.floor((bar + 1) * samples.length / barCount));
-    let minimum = Infinity;
-    let maximum = -Infinity;
-    for (let i = start; i < end; i++) {
-      const value = samples[i];
-      if (!Number.isFinite(value)) continue;
-      if (value < minimum) minimum = value;
-      if (value > maximum) maximum = value;
-    }
-    if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
-      minimum = 0;
-      maximum = 0;
-    }
-    waveform[bar * 2] = minimum;
-    waveform[bar * 2 + 1] = maximum;
-  }
-  return waveform;
-}
-
 function drawWaveform() {
   const canvas = els.waveformCanvas;
   if (!canvas) return;
@@ -85,35 +61,42 @@ function drawWaveform() {
   }
   const context = canvas.getContext('2d');
   if (!context) return;
-  context.setTransform(scale, 0, 0, scale, 0, 0);
-  context.clearRect(0, 0, bounds.width, bounds.height);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, pixelWidth, pixelHeight);
   context.fillStyle = '#0d0509';
-  context.fillRect(0, 0, bounds.width, bounds.height);
+  context.fillRect(0, 0, pixelWidth, pixelHeight);
 
   const waveform = currentWaveformPeaks;
   if (!waveform || waveform.length < 2) {
     context.fillStyle = '#593040';
-    context.fillRect(0, Math.floor(bounds.height / 2), bounds.width, 1);
+    context.fillRect(0, Math.floor(pixelHeight / 2), pixelWidth, 1);
     return;
   }
 
   const audio = els.resultAudio;
   const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
-  const playedUntil = duration > 0 ? Math.min(1, current / duration) * bounds.width : 0;
-  const barCount = Math.floor(waveform.length / 2);
-  const center = bounds.height / 2;
-  const halfHeight = bounds.height * 0.48;
-  const step = bounds.width / barCount;
-  const barWidth = Math.max(1, step * 0.72);
-  for (let i = 0; i < barCount; i++) {
-    const minimum = Math.max(-1, Math.min(1, waveform[i * 2]));
-    const maximum = Math.max(-1, Math.min(1, waveform[i * 2 + 1]));
+  const playedUntil = duration > 0 ? Math.min(1, current / duration) * pixelWidth : 0;
+  const peakCount = Math.floor(waveform.length / 2);
+  const center = pixelHeight / 2;
+  const halfHeight = pixelHeight * 0.48;
+
+  for (let x = 0; x < pixelWidth; x++) {
+    const firstPeak = Math.floor(x * peakCount / pixelWidth);
+    const afterLastPeak = Math.max(firstPeak + 1, Math.floor((x + 1) * peakCount / pixelWidth));
+    let minimum = Infinity;
+    let maximum = -Infinity;
+    for (let peak = firstPeak; peak < Math.min(peakCount, afterLastPeak); peak++) {
+      minimum = Math.min(minimum, waveform[peak * 2]);
+      maximum = Math.max(maximum, waveform[peak * 2 + 1]);
+    }
+    if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) continue;
+    minimum = Math.max(-1, Math.min(1, minimum));
+    maximum = Math.max(-1, Math.min(1, maximum));
     const top = center - maximum * halfHeight;
     const bottom = center - minimum * halfHeight;
-    const x = i * step + (step - barWidth) / 2;
-    context.fillStyle = x + barWidth / 2 <= playedUntil ? '#ec456a' : '#623044';
-    context.fillRect(x, top, barWidth, Math.max(1, bottom - top));
+    context.fillStyle = x + 0.5 <= playedUntil ? '#ec456a' : '#623044';
+    context.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
 }
 
