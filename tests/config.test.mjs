@@ -32,3 +32,13 @@ test('English locale includes the primary UI labels', async () => {
   assert.ok(locale.chooseFile.length > 0);
   assert.ok(locale.errors.measurementFailed.length > 0);
 });
+
+
+test('Vorbis quality exposes exactly Q0 through Q10', async () => {
+  const formats = await readJson('config/export-formats.json');
+  const ogg = formats.ogg.quality;
+  assert.equal(ogg.min, 0);
+  assert.equal(ogg.max, 10);
+  assert.equal(ogg.default, 6);
+  assert.deepEqual(ogg.values, Array.from({ length: 11 }, (_, quality) => quality));
+});
