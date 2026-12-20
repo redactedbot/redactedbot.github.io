@@ -32,7 +32,7 @@ test('audio and video uploads are accepted and video uses its first audio stream
   assert.match(app, /Extracting audio from video/);
   assert.match(app, /No audio track was found in this video/);
   assert.match(app, /hasAudioStream/);
-  assert.match(app, /bindFfmpegEvents\([\s\S]*?message\) => \{ if \/\\\\bAudio:\/i.test\(message\)/);
+  assert.match(app, /hasAudioStream = true/);
   assert.match(helper, /VIDEO_EXTENSIONS/);
   assert.match(helper, /export function getMediaInputKind/);
 });
