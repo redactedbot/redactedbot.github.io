@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('Vercel-ready entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', 'waveform.js', 'vercel.json', 'docs/vercel-deployment.md', 'tests/waveform.test.mjs', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', 'waveform.js', 'silence.js', 'vercel.json', 'docs/vercel-deployment.md', 'tests/waveform.test.mjs', 'tests/silence.test.mjs', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -303,15 +303,15 @@ test('project source files contain no comments or console output', async () => {
 
 
 test('combined tracks trim only sustained silence at their joining edges', async () => {
-  const [app, waveform] = await Promise.all([read('app.js'), read('waveform.js')]);
+  const [app, silence] = await Promise.all([read('app.js'), read('silence.js')]);
   assert.match(app, /trimBoundarySilence\(part, sourceRate, \{/);
   assert.match(app, /trimStart: index > 0/);
   assert.match(app, /trimEnd: index < decodedParts\.length - 1/);
   assert.match(app, /for \(const part of trimmedParts\) \{ samples\.set\(part\.samples, sampleOffset\); sampleOffset \+= part\.samples\.length; \}/);
-  assert.match(waveform, /minimumSilenceMs = 80/);
-  assert.match(waveform, /thresholdDb = -60/);
-  assert.match(waveform, /firstActiveFrame/);
-  assert.match(waveform, /lastActiveFrame/);
+  assert.match(silence, /minimumSilenceMs = 80/);
+  assert.match(silence, /thresholdDb = -60/);
+  assert.match(silence, /firstActiveFrame/);
+  assert.match(silence, /lastActiveFrame/);
 });
 
 test('queue waveforms support multichannel decoding and a FFmpeg fallback', async () => {
