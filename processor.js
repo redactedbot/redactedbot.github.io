@@ -727,13 +727,12 @@ export async function processAudio(input, sourceRate, settings) {
   reportProgress('Analyzing audio', 4, 'Measuring frequency content and dynamics');
   await yieldControl();
 
-  // Remove DC before analysis, matching the source script's preparation stage.
+  // The input buffer is exclusively owned by this worker after transfer,
+  // so remove DC in place instead of allocating another full-track array.
   let mean = 0;
   for (let i = 0; i < mono.length; i++) mean += mono[i];
   mean /= mono.length;
-  const centered = new Float32Array(mono.length);
-  for (let i = 0; i < mono.length; i++) centered[i] = mono[i] - mean;
-  mono = centered;
+  for (let i = 0; i < mono.length; i++) mono[i] -= mean;
   input = null;
 
   const bandwidth = detectBandwidth(mono, sourceRate, settings.mobileMemoryMode ? 8 : 30);
