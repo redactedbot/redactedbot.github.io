@@ -285,11 +285,19 @@ function loadQueueWaveform(file) {
     } catch {
       result = await decodeQueueWaveformWithFFmpeg(file);
     }
+    if (!selectedFiles.includes(file)) {
+      queueWaveformCache.delete(file);
+      return;
+    }
     queueWaveformCache.set(file, { status: 'ready', ...result });
-    if (selectedFiles.includes(file)) renderSelectedFiles();
+    renderSelectedFiles();
   }).catch(() => {
+    if (!selectedFiles.includes(file)) {
+      queueWaveformCache.delete(file);
+      return;
+    }
     queueWaveformCache.set(file, { status: 'unavailable', peaks: null });
-    if (selectedFiles.includes(file)) renderSelectedFiles();
+    renderSelectedFiles();
   });
   queueWaveformDecodeQueue = task;
 }
@@ -413,7 +421,8 @@ function moveSelectedFile(index, direction) {
 
 function removeSelectedFile(index) {
   if (busy) return;
-  selectedFiles.splice(index, 1);
+  const [removed] = selectedFiles.splice(index, 1);
+  if (removed) queueWaveformCache.delete(removed);
   renderSelectedFiles();
   clearError(); stopPreviewPlayback();
   els.resultPanel.hidden = true; els.progressPanel.hidden = true;
@@ -441,6 +450,7 @@ function resetFileSelection() {
   if (busy) return;
   stopPreviewPlayback();
   selectedFiles = []; selectedFile = null; currentWaveformPeaks = null;
+  queueWaveformCache.clear();
   els.fileInput.value = '';
   renderSelectedFiles();
   els.progressPanel.hidden = true; els.resultPanel.hidden = true; clearError();
@@ -1044,6 +1054,9 @@ syncPlayerUI();
 
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
+  if (queueWaveformContext && queueWaveformContext.state !== 'closed') {
+    try { queueWaveformContext.close(); } catch {}
+  }
   if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
   if (activeWorker) activeWorker.terminate();
   if (ffmpeg) {
