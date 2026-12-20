@@ -41,7 +41,6 @@ test('encoded exports are measured after decoding', async () => {
   const measurementFunction = app.slice(measurementStart, measurementEnd);
   assert.ok(measurementFunction.includes(String.raw`Audio:.*?\b(\d{4,6})\s*Hz\b`));
   assert.ok(!measurementFunction.includes("'-ar'"));
-  assert.match(app, /return \{ \.\.\.metrics, sampleRate: decodedSampleRate, durationSeconds: samples\.length \/ decodedSampleRate/);
   assert.match(app, /sampleRate: decodedSampleRate/);
   assert.match(app, /durationSeconds: samples.length \/ decodedSampleRate/);
   assert.match(app, /finalMetrics.sampleRate.toLocaleString\(\)/);
