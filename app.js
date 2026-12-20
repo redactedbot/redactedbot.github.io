@@ -807,7 +807,10 @@ async function processSelectedFile() {
       try { await engine.deleteFile(rawName); } catch {}
       try { await engine.deleteFile(inputName); } catch {}
     }
-    const trimmedParts = decodedParts.map((part) => trimBoundarySilence(part, sourceRate));
+    const trimmedParts = decodedParts.map((part, index) => trimBoundarySilence(part, sourceRate, {
+      trimStart: index > 0,
+      trimEnd: index < decodedParts.length - 1
+    }));
     const combinedLength = trimmedParts.reduce((total, part) => total + part.samples.length, 0);
     if (!combinedLength || !sourceRate) throw new Error('No audio samples were decoded from the selected files.');
     let samples = new Float32Array(combinedLength);
@@ -945,6 +948,7 @@ async function processSelectedFile() {
     }
     busy = false;
     setProcessingLock(false);
+    renderSelectedFiles();
     if (selectedFile && els.processButtonText.textContent !== 'Master created') els.processButtonText.textContent = 'Try processing again';
   }
 }
