@@ -286,6 +286,14 @@ function loadQueueWaveform(file) {
   queueWaveformDecodeQueue = task;
 }
 
+function redrawQueueWaveforms() {
+  for (const item of els.selectedFilesList.children) {
+    const file = selectedFiles[Number(item.dataset.index)];
+    const canvas = item.querySelector('.queue-waveform');
+    if (file && canvas) drawQueueWaveform(canvas, queueWaveformCache.get(file)?.peaks);
+  }
+}
+
 function renderSelectedFiles() {
   selectedFile = selectedFiles[0] || null;
   els.selectedFilesList.replaceChildren();
@@ -307,11 +315,8 @@ function renderSelectedFiles() {
     topLine.append(name);
     const canvas = document.createElement('canvas');
     canvas.className = 'queue-waveform';
-    canvas.width = 600;
-    canvas.height = 44;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `Waveform preview for ${file.name}`);
-    drawQueueWaveform(canvas, waveform?.peaks);
     if (waveform?.status === 'loading') canvas.title = 'Creating waveform preview…';
     else if (waveform?.status === 'unavailable') canvas.title = 'Waveform preview is not supported for this file type; playback order still works.';
     details.append(topLine, meta, canvas);
@@ -345,6 +350,7 @@ function renderSelectedFiles() {
     actions.append(moveUp, moveDown, drag, remove);
     item.append(details, actions);
     els.selectedFilesList.append(item);
+    drawQueueWaveform(canvas, waveform?.peaks);
     if (!waveform) loadQueueWaveform(file);
   });
   els.fileName.textContent = selectedFiles.length
