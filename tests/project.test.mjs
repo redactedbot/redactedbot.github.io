@@ -113,8 +113,8 @@ test('waveform is derived from decoded export samples and drawn at physical-pixe
   assert.ok(app.includes('context.fillRect(x, top, 1, Math.max(1, bottom - top))'));
   assert.ok(app.includes('const sampleCount = samples.length'));
   assert.match(waveform, /maximumBars = 32768/);
-  assert.ok(waveform.includes('waveform[bar * 2] = minimum'));
-  assert.ok(waveform.includes('waveform[bar * 2 + 1] = maximum'));
+  assert.ok(waveform.includes('waveform[bar * 2] = Math.max(-1, Math.min(1, minimum))'));
+  assert.ok(waveform.includes('waveform[bar * 2 + 1] = Math.max(-1, Math.min(1, maximum))'));
 });
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
@@ -314,8 +314,8 @@ test('combined tracks trim only sustained silence at their joining edges', async
   assert.match(app, /trimStart: index > 0/);
   assert.match(app, /trimEnd: index < decodedParts\.length - 1/);
   assert.match(app, /for \(const part of trimmedParts\) \{ samples\.set\(part\.samples, sampleOffset\); sampleOffset \+= part\.samples\.length; \}/);
-  assert.match(silence, /minimumSilenceMs = 80/);
-  assert.match(silence, /thresholdDb = -60/);
+  assert.match(silence, /minimumSilenceMs.*: 80/);
+  assert.match(silence, /thresholdDb.*: -60/);
   assert.match(silence, /firstActiveFrame/);
   assert.match(silence, /lastActiveFrame/);
 });
