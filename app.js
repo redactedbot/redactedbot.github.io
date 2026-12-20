@@ -313,7 +313,7 @@ async function measureEncodedOutput(engine, outputName) {
     }
     if (decodeCode !== 0) throw new Error('The finished export could not be decoded for its level check.');
     if (!decodedSampleRate) throw new Error('The decoded export sample rate could not be identified.');
-    const decodedBytes = await engine.readFile(decodedName);
+    let decodedBytes = await engine.readFile(decodedName);
     if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) {
       throw new Error('The finished export returned incomplete data during its level check.');
     }
