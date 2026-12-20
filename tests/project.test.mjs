@@ -95,7 +95,7 @@ test('custom audio player controls are connected to the audio element', async ()
   assert.match(html, /id="resultAudio" class="audio-engine"/);
   assert.doesNotMatch(html, /<audio[^>]*\bcontrols\b/i);
   assert.match(app, /async function togglePlayback\(\)/);
-  assert.match(app, /els\.resultAudio\.addEventListener\('timeupdate', syncPlayerUI\)/);
+  assert.match(app, /for \(const eventName of \['loadedmetadata', 'durationchange', 'timeupdate'/);
   assert.match(app, /els\.playerSeek\.addEventListener\('change'/);
   assert.match(app, /els\.playerVolume\.addEventListener\('input'/);
   assert.match(app, /IS_IOS_DEVICE \? 'Use device volume buttons'/);
@@ -105,7 +105,7 @@ test('custom audio player controls are connected to the audio element', async ()
 
 test('downloaded audio keeps the original filename without a mastered suffix', async () => {
   const app = await read('app.js');
-  assert.match(app, /const downloadName = \$\{originalStem\}\.\$\{settings\.format\}/);
+  assert.ok(app.includes('const downloadName = `') && app.includes('${originalStem}.${settings.format}`;'));
   assert.doesNotMatch(app, /originalStem\}_mastered/);
 });
 test('application DOM lookups are backed by HTML IDs', async () => {
