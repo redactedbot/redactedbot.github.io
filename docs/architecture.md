@@ -8,6 +8,8 @@ The project is a static web application that can be served from the repository r
 
 - `app.js` owns audio/video file selection, UI state, browser FFmpeg communication, format selection, export, and post-encode verification.
 - `media-input.js` classifies supported audio and video files before they enter the FFmpeg pipeline.
+- `waveform.js` creates signed sample-envelope data for queue and export waveform rendering.
+- `silence.js` trims sustained near-silence only at combined-track join boundaries.
 - `processor.js` runs the DSP pipeline in a Web Worker and measures decoded exports.
 - The result player draws a waveform from decoded exported samples and highlights playback progress.
 - `ffmpeg-worker.js` hosts the FFmpeg WebAssembly core in a separate browser worker.
