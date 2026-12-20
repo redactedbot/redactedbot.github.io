@@ -3,42 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#15161b">
-  <meta name="description" content="A simple browser-based audio processor.">
-  <title>AudioProc</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2323232b'/%3E%3Cpath d='M12 36h8l5-14 8 25 7-19 5 8h7' fill='none' stroke='%239b83f5' stroke-width='4'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#18070c">
+  <meta name="description" content="Redacted Bot is a private, browser-based audio processor.">
+  <title>Redacted Bot</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ff526b'/%3E%3Cstop offset='1' stop-color='%239c0b2a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='17' fill='%23200a11' stroke='%23a52b43'/%3E%3Cpath d='M21 47V17h12c8 0 12 4 12 10 0 5-3 8-7 9l9 11H36l-8-10h-1v10zm6-17h6c4 0 6-1 6-4s-2-4-6-4h-6z' fill='url(%23g)'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <div class="page-shell">
     <header class="topbar">
-      <a class="brand" href="./"><span class="brand-mark">AP</span><span>AudioProc</span></a>
+      <a class="brand" href="./" aria-label="Redacted Bot home">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span>Redacted Bot</span>
+      </a>
       <span class="local-label"><span class="status-dot"></span> Files stay on your device</span>
     </header>
+
     <main>
       <section class="intro">
+        <div class="eyebrow"><span></span> AUDIO TOOLS</div>
         <h1>Audio processor</h1>
         <p>Adjust loudness and export an audio file.</p>
       </section>
+
       <section class="workspace" aria-label="Audio processing">
-        <div class="section-heading"><h2>Audio file</h2></div>
+        <div class="section-heading"><h2>Audio file</h2><span class="section-index">01</span></div>
+
         <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Choose or drop an audio file">
           <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus" hidden>
-          <div class="upload-icon" aria-hidden="true">↑</div>
+          <div class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
           <div class="drop-title">Choose an audio file</div>
           <div class="drop-subtitle">or drag and drop it here</div>
-          <div class="format-hint">MP3, WAV, FLAC, OGG, M4A, AAC, WMA, OPUS</div>
+          <div class="format-hint">MP3 · WAV · FLAC · OGG · M4A · AAC · WMA · OPUS</div>
         </div>
+
         <div id="selectedFile" class="selected-file" hidden>
-          <div class="file-icon" aria-hidden="true">♫</div>
+          <div class="file-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l11-2v13M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Zm11-2c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
           <div class="file-details">
             <strong id="fileName">No file selected</strong>
             <span id="fileMeta">—</span>
           </div>
-          <button id="removeFile" class="icon-button" type="button" aria-label="Remove selected file">×</button>
+          <button id="removeFile" class="icon-button" type="button" aria-label="Remove selected file" title="Remove file">×</button>
         </div>
-        <div class="section-heading settings-heading"><h2>Export settings</h2></div>
+
+        <div class="section-heading settings-heading"><h2>Export settings</h2><span class="section-index">02</span></div>
         <div class="settings-grid">
           <div class="setting-card format-card">
             <label class="field-label" for="format">Format</label>
@@ -55,6 +68,7 @@
             </div>
             <div id="formatDescription" class="field-help">Lossy · Quality scale −1 to 10 · Default Q6</div>
           </div>
+
           <div class="setting-card quality-card" id="qualityCard">
             <label class="field-label" for="quality">Quality</label>
             <div class="quality-control" id="qualityControl">
@@ -69,6 +83,7 @@
             </div>
             <div id="qualityHelp" class="field-help">Higher values use more bits for better quality.</div>
           </div>
+
           <div class="setting-card">
             <label class="field-label" for="targetLufs">Target loudness</label>
             <div class="number-wrap">
@@ -77,6 +92,7 @@
             </div>
             <div class="field-help">Default: +5.0 LUFS · Range: −30 to +20</div>
           </div>
+
           <div class="setting-card">
             <label class="field-label" for="targetDbfs">Peak limit</label>
             <div class="number-wrap">
@@ -86,22 +102,27 @@
             <div id="ceilingHelp" class="field-help">Leave blank to use the default behavior.</div>
           </div>
         </div>
-        <p class="processing-note">Adaptive processing is enabled. The audio is analyzed before cleanup, tonal adjustment and loudness matching.</p>
+
+        <p class="processing-note"><span class="note-mark">✦</span> Adaptive processing is enabled. Audio is analyzed before cleanup, tonal adjustment and loudness matching.</p>
+
         <button id="processButton" class="process-button" type="button" disabled>
           <span id="processButtonText">Choose a file to begin</span>
-          <span aria-hidden="true">→</span>
+          <span class="button-arrow" aria-hidden="true">↗</span>
         </button>
+
         <div id="progressPanel" class="progress-panel" hidden aria-live="polite">
           <div class="progress-top"><strong id="progressStage">Preparing</strong><span id="progressPercent">0%</span></div>
           <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
           <div id="progressDetail" class="progress-detail">Getting everything ready…</div>
         </div>
+
         <div id="errorPanel" class="error-panel" hidden role="alert">
           <span class="error-mark">!</span><span id="errorMessage"></span>
         </div>
+
         <section id="resultPanel" class="result-panel" hidden aria-live="polite">
           <div class="result-heading">
-            <div><div class="section-kicker">DONE</div><h2>Finished</h2></div>
+            <div><div class="section-kicker">03 / COMPLETE</div><h2>Finished</h2></div>
             <span class="complete-pill"><span></span> Ready</span>
           </div>
           <div class="result-stats">
@@ -112,15 +133,20 @@
           </div>
           <audio id="resultAudio" controls preload="metadata"></audio>
           <div class="result-actions">
-            <a id="downloadLink" class="download-button" href="#" download>Download file</a>
+            <a id="downloadLink" class="download-button" href="#" download>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download file
+            </a>
             <button id="processAnother" class="secondary-button" type="button">Choose another file</button>
           </div>
         </section>
       </section>
-      <p class="privacy-note">Your audio is processed in this browser. It is not uploaded to a server.</p>
+
+      <div class="privacy-note"><span class="privacy-dot"></span> Your audio is processed locally. It is not uploaded to a server.</div>
       <p class="fine-print">This browser version follows the original processing workflow, but its DSP and loudness readings may differ slightly from the desktop Python version. Long tracks may require more memory than some phones or tablets have available.</p>
     </main>
-    <footer class="footer"><span>© <span id="year"></span> AudioProc</span><span>Audio files are processed in your browser.</span></footer>
+
+    <footer class="footer"><span>© <span id="year"></span> Redacted Bot</span><span>Private audio processing</span></footer>
   </div>
 </body>
 </html>
