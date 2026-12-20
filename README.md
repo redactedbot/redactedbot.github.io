@@ -1,6 +1,6 @@
-# AudioProc
+# Redacted Bot
 
-A simple audio processor that runs in your browser. Audio files are processed on your device and are not uploaded to a server.
+A browser-based audio processor. Audio files are processed locally in your browser and are not uploaded to a server.
 
 ## Use
 
@@ -32,6 +32,7 @@ Then open http://localhost:8000.
 - The original Python tool processes audio as mono; this version follows that behavior.
 - The JavaScript DSP implementation follows the original processing flow but is not bit-identical to SciPy.
 - Large files may exceed available memory on phones and tablets.
+- The interface uses a crimson color scheme and a translucent glass-style treatment, with solid fallback behavior where blur effects are unavailable.
 
 ## Third-party software
 
