@@ -81,7 +81,7 @@ export function drawWaveform(canvas, summary, durationSeconds) {
   canvas.width = width;
   canvas.height = height;
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#080811';
+  ctx.fillStyle = '#0b0408';
   ctx.fillRect(0, 0, width, height);
 
   const top = 76;
@@ -92,14 +92,14 @@ export function drawWaveform(canvas, summary, durationSeconds) {
 
   ctx.font = '600 19px ui-sans-serif, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#b8b9ff';
+  ctx.fillStyle = '#ffc0d0';
   ctx.fillText('PEAK ENVELOPE', 34, 35);
-  ctx.fillStyle = '#8585ed';
+  ctx.fillStyle = '#ed829e';
   ctx.fillText('AVERAGE AMPLITUDE', 260, 35);
 
   // Time grid and level guide; these are visual references, not extra samples.
   ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(135, 137, 220, 0.14)';
+  ctx.strokeStyle = 'rgba(255, 92, 132, 0.14)';
   for (let step = 0; step <= 8; step++) {
     const x = 34 + (width - 68) * step / 8;
     ctx.beginPath();
@@ -114,7 +114,7 @@ export function drawWaveform(canvas, summary, durationSeconds) {
     ctx.lineTo(width - 34, y);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(190, 191, 255, 0.34)';
+  ctx.strokeStyle = 'rgba(255, 170, 190, 0.34)';
   ctx.beginPath();
   ctx.moveTo(34, center);
   ctx.lineTo(width - 34, center);
@@ -136,7 +136,7 @@ export function drawWaveform(canvas, summary, durationSeconds) {
     ctx.lineTo(pointX(index), center + summary.peak[index] * scale);
   }
   ctx.closePath();
-  ctx.fillStyle = '#3232c8';
+  ctx.fillStyle = '#861338';
   ctx.fill();
 
   // Average-magnitude layer is overlaid separately, like Scope's second
@@ -152,12 +152,12 @@ export function drawWaveform(canvas, summary, durationSeconds) {
     ctx.lineTo(pointX(index), center + summary.average[index] * scale);
   }
   ctx.closePath();
-  ctx.fillStyle = '#6464dc';
+  ctx.fillStyle = '#e23a62';
   ctx.fill();
 
   ctx.font = '500 16px ui-sans-serif, system-ui, sans-serif';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = 'rgba(211, 212, 255, 0.72)';
+  ctx.fillStyle = 'rgba(255, 205, 218, 0.78)';
   for (let step = 0; step <= 8; step++) {
     const x = 34 + (width - 68) * step / 8;
     const label = formatWaveformTime(Math.max(0, durationSeconds || 0) * step / 8);
