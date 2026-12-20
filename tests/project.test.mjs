@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('GitHub Pages entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', '.nojekyll', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', 'waveform.js', '.nojekyll', 'tests/waveform.test.mjs', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -103,16 +103,18 @@ test('processing locks every editing and playback control until processing ends'
   ]) assert.ok(app.includes(snippet), 'app.js should contain: ' + snippet);
 });
 
-test('waveform plots the actual signed sample range from each decoded export segment', async () => {
+test('waveform is derived from decoded export samples and drawn at physical-pixel resolution', async () => {
   const app = await read('app.js');
+  const waveform = await read('waveform.js');
+  assert.match(app, /import \\{ createWaveformPeaks \\} from '\\.\\/waveform\\.js'/);
   assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
-  assert.ok(app.includes('const waveform = new Float32Array(barCount * 2)'));
-  assert.ok(app.includes('waveform[bar * 2] = minimum'));
-  assert.ok(app.includes('waveform[bar * 2 + 1] = maximum'));
-  assert.ok(app.includes('const minimum = Math.max(-1, Math.min(1, waveform[i * 2]))'));
-  assert.ok(app.includes('const maximum = Math.max(-1, Math.min(1, waveform[i * 2 + 1]))'));
-  assert.ok(app.includes('context.fillRect(x, top, barWidth, Math.max(1, bottom - top))'));
-  assert.equal(app.includes('maximumPeak > 0 ? peaks[i] / maximumPeak : 0'), false);
+  assert.ok(app.includes('const pixelWidth = Math.max(1, Math.round(bounds.width * scale))'));
+  assert.ok(app.includes('const firstPeak = Math.floor(x * peakCount / pixelWidth)'));
+  assert.ok(app.includes('context.fillRect(x, top, 1, Math.max(1, bottom - top))'));
+  assert.ok(app.includes('const sampleCount = samples.length'));
+  assert.match(waveform, /maximumBars = 32768/);
+  assert.ok(waveform.includes('waveform[bar * 2] = minimum'));
+  assert.ok(waveform.includes('waveform[bar * 2 + 1] = maximum'));
 });
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
