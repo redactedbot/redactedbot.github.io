@@ -778,42 +778,69 @@ const yieldControl = () => new Promise((resolve) => setTimeout(resolve, 0));
 export async function processAudio(input, sourceRate, settings) {
   const ext = settings.format;
   const targetLufs = Number(settings.targetLufs);
-  let mono = input instanceof Float32Array ? input : new Float32Array(input);
-  if (!mono.length) throw new Error('The decoded audio track is empty.');
+  const sourceTracks = (Array.isArray(input) ? input : [input]).map((track) =>
+    track instanceof Float32Array ? track : new Float32Array(track)
+  );
+  if (!sourceTracks.length || sourceTracks.some((track) => !track.length)) throw new Error('The decoded audio track is empty.');
   if (!Number.isFinite(sourceRate) || sourceRate < 8000 || sourceRate > 384000) throw new Error('The source sample rate could not be identified.');
   if (!Number.isFinite(targetLufs) || targetLufs < -30 || targetLufs > 20) throw new Error('Target LUFS must be between -30 and +20.');
   if (!['ogg', 'wav', 'flac', 'mp3', 'm4a', 'opus'].includes(ext)) throw new Error('The selected export format is not supported.');
   const requestedCeiling = settings.targetDbfs === '' || settings.targetDbfs == null ? null : Number(settings.targetDbfs);
-  if (requestedCeiling != null && (!Number.isFinite(requestedCeiling) || requestedCeiling < -30 || requestedCeiling > 0)) {
-    throw new Error('Peak ceiling must be between -30 and 0 dBFS.');
-  }
+  if (requestedCeiling != null && (!Number.isFinite(requestedCeiling) || requestedCeiling < -30 || requestedCeiling > 0)) throw new Error('Peak ceiling must be between -30 and 0 dBFS.');
   let inputPeak = 0;
-  for (let i = 0; i < mono.length; i++) {
-    const sample = mono[i];
+  for (const track of sourceTracks) for (let i = 0; i < track.length; i++) {
+    const sample = track[i];
     if (!Number.isFinite(sample)) throw new Error('The decoded audio contains invalid sample values.');
     inputPeak = Math.max(inputPeak, Math.abs(sample));
   }
   if (inputPeak < 1e-12) throw new Error('The audio is digital silence, so there is no measurable loudness to master.');
-  reportProgress('Analyzing audio', 4, 'Measuring frequency content and dynamics');
+  reportProgress('Analyzing audio', 4, 'Measuring each track before combining');
   await yieldControl();
 
-  
-  
-  let mean = 0;
-  for (let i = 0; i < mono.length; i++) mean += mono[i];
-  mean /= mono.length;
-  for (let i = 0; i < mono.length; i++) mono[i] -= mean;
-  input = null;
-
-  const bandwidth = detectBandwidth(mono, sourceRate, settings.mobileMemoryMode ? 8 : 30);
-  
   const effectiveRate = chooseOutputSampleRate(sourceRate, ext);
   const rateDetail = effectiveRate === sourceRate
     ? `Keeping source sample rate at ${sourceRate.toLocaleString()} Hz`
     : `${ext.toUpperCase()} uses ${effectiveRate.toLocaleString()} Hz for this source; converting from ${sourceRate.toLocaleString()} Hz`;
   reportProgress('Preparing sample rate', 10, rateDetail);
   await yieldControl();
-  if (effectiveRate !== sourceRate) mono = resampleSinc(mono, sourceRate, effectiveRate);
+
+  const analysisSeconds = settings.mobileMemoryMode ? 8 : 30;
+  let bandwidth = 0;
+  let totalSamples = 0;
+  const preparedTracks = [];
+  const trackTonalCorrections = [];
+  for (let trackIndex = 0; trackIndex < sourceTracks.length; trackIndex++) {
+    let track = sourceTracks[trackIndex];
+    let mean = 0;
+    for (let i = 0; i < track.length; i++) mean += track[i];
+    mean /= track.length;
+    for (let i = 0; i < track.length; i++) track[i] -= mean;
+    bandwidth = Math.max(bandwidth, detectBandwidth(track, sourceRate, analysisSeconds));
+    if (effectiveRate !== sourceRate) track = resampleSinc(track, sourceRate, effectiveRate);
+    const trackInfo = analyzeProfile(track, effectiveRate, analysisSeconds);
+    const correction = estimateTonalCorrections(trackInfo, effectiveRate);
+    track = applyTonalCorrections(track, effectiveRate, correction);
+    preparedTracks.push(track);
+    trackTonalCorrections.push({ bassDb: correction.bassDb, trebleDb: correction.trebleDb, sampleCount: track.length });
+    totalSamples += track.length;
+    reportProgress('Balancing each track', 12 + Math.round((trackIndex + 1) / sourceTracks.length * 8),
+      `Track ${trackIndex + 1} of ${sourceTracks.length}: bass ${correction.bassDb.toFixed(1)} dB · treble ${correction.trebleDb.toFixed(1)} dB`);
+    await yieldControl();
+  }
+
+  let mono = new Float32Array(totalSamples);
+  let writeOffset = 0;
+  let weightedBass = 0;
+  let weightedTreble = 0;
+  for (let index = 0; index < preparedTracks.length; index++) {
+    const track = preparedTracks[index];
+    mono.set(track, writeOffset);
+    writeOffset += track.length;
+    weightedBass += trackTonalCorrections[index].bassDb * track.length;
+    weightedTreble += trackTonalCorrections[index].trebleDb * track.length;
+  }
+  const tonalCorrection = { bassDb: weightedBass / totalSamples, trebleDb: weightedTreble / totalSamples };
+  preparedTracks.length = 0;
   const fs = effectiveRate;
   const duration = mono.length / fs;
   const peak = maxAbs(mono);
@@ -821,18 +848,9 @@ export async function processAudio(input, sourceRate, settings) {
     const scale = dbToAmp(-11.5) / peak;
     for (let i = 0; i < mono.length; i++) mono[i] *= scale;
   }
-
-  reportProgress('Analyzing mix profile', 16, 'Detecting bass, warmth, brightness and transients');
+  reportProgress('Analyzing combined mix', 21, 'Measuring the combined programme for final loudness control');
   await yieldControl();
-  const info = analyzeProfile(mono, fs, settings.mobileMemoryMode ? 8 : 30);
-  const tonalCorrection = estimateTonalCorrections(info, fs);
-  reportProgress(
-    'Balancing bass and treble',
-    21,
-    `Bass ${tonalCorrection.bassDb.toFixed(1)} dB · treble ${tonalCorrection.trebleDb.toFixed(1)} dB`
-  );
-  await yieldControl();
-  mono = applyTonalCorrections(mono, fs, tonalCorrection);
+  const info = analyzeProfile(mono, fs, analysisSeconds);
   const profile = adaptiveProfile(targetLufs, info);
   reportProgress('Cleaning low frequencies', 26, 'Separating and balancing the sub-bass band');
   await yieldControl();
@@ -933,6 +951,7 @@ export async function processAudio(input, sourceRate, settings) {
     bandwidth,
     profile: info.character,
     tonalCorrection,
+    trackTonalCorrections,
     measuredLufs,
     measuredPeak,
     ceiling: targetCeiling,
@@ -963,7 +982,10 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
       return;
     }
     if (type !== 'process') return;
-    processAudio(new Float32Array(event.data.samples), event.data.sourceRate, event.data.settings).then((result) => {
+    const tracks = Array.isArray(event.data.tracks)
+      ? event.data.tracks.map((buffer) => new Float32Array(buffer))
+      : [new Float32Array(event.data.samples)];
+    processAudio(tracks, event.data.sourceRate, event.data.settings).then((result) => {
       const buffer = result.samples.buffer;
       delete result.samples;
       self.postMessage({ type: 'complete', result: { ...result, samples: buffer } }, [buffer]);
