@@ -7,6 +7,11 @@
     "test": "node --test",
     "audit": "node scripts/audit-project.mjs",
     "verify": "npm run check && npm test && npm run audit",
-    "build": "npm run verify"
+    "build": "npm run verify",
+    "start": "node scripts/serve.mjs",
+    "start:local": "npm start"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
