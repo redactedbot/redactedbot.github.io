@@ -8,6 +8,9 @@ const required = [
   'processor.js',
   'media-input.js',
   'ffmpeg-worker.js',
+  'waveform.js',
+  'vercel.json',
+  'docs/vercel-deployment.md',
   'assets/manifest.webmanifest',
   'config/export-formats.json',
   'config/level-targets.json',
@@ -30,14 +33,22 @@ for (const relativePath of required) {
   }
 }
 
+const html = await (await import('node:fs/promises')).readFile(new URL('index.html', root), 'utf8');
 for (const asset of ['styles.css', 'app.js', 'assets/brand/redacted-bot-mark.svg', 'assets/manifest.webmanifest']) {
-  const html = await (await import('node:fs/promises')).readFile(new URL('index.html', root), 'utf8');
   if (!html.includes(asset)) {
     failed = true;
     process.stderr.write(`UNLINKED  ${asset}\n`);
   } else {
     process.stdout.write(`LINKED  ${asset}\n`);
   }
+}
+
+const deployment = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('vercel.json', root), 'utf8'));
+if (deployment.framework !== 'other' || deployment.outputDirectory !== '.' || deployment.buildCommand !== 'npm run build') {
+  failed = true;
+  process.stderr.write('INVALID  vercel.json deployment settings\n');
+} else {
+  process.stdout.write('VALID  vercel.json deployment settings\n');
 }
 
 for (const dir of ['assets', 'config', 'docs', 'locales', 'scripts', 'tests']) {
