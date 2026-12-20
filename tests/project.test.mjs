@@ -43,7 +43,7 @@ test('audio and video uploads are accepted and video uses its first audio stream
   assert.match(app, /-map', '0:a:0'/);
   assert.match(app, /'-vn'/);
   assert.match(app, /Extracting audio from video/);
-  assert.match(app, /No audio track was found in this video/);
+  assert.match(app, /No audio track was found in/);
   assert.match(app, /hasAudioStream/);
   assert.match(app, /hasAudioStream = true/);
   assert.match(helper, /VIDEO_EXTENSIONS/);
@@ -203,7 +203,9 @@ test('automatic tonal EQ is applied and shown in the export results', async () =
 
 test('downloaded audio keeps the original filename without a mastered suffix', async () => {
   const app = await read('app.js');
-  assert.ok(app.includes('const downloadName = `') && app.includes('${originalStem}.${settings.format}`;'));
+  assert.ok(app.includes('const downloadName = `'));
+  assert.ok(app.includes("${originalStem}${filesToProcess.length > 1 ? '-combined' : ''}.${settings.format}`;"));
+  assert.match(app, /const originalStem = \(filesToProcess\[0\]\.name\.replace/);
   assert.doesNotMatch(app, /originalStem\}_mastered/);
 });
 test('application DOM lookups are backed by HTML IDs', async () => {
