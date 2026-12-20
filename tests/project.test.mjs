@@ -52,6 +52,8 @@ test('layout reflows at tablet, phone and short landscape sizes without fixed-he
   assert.match(css, /@media \(max-width: 900px\)/);
   assert.match(css, /@media \(max-width: 560px\)/);
   assert.match(css, /@media \(orientation: landscape\) and \(max-height: 640px\)/);
+  const shortLandscapeRules = css.slice(css.indexOf('@media (orientation: landscape) and (max-height: 640px)'));
+  assert.doesNotMatch(shortLandscapeRules, /\.settings-grid \{ grid-template-columns: repeat\(4/);
   assert.match(css, /min-height: 100svh/);
   assert.doesNotMatch(css, /^\s*height:\s*100vh\b/m);
   assert.doesNotMatch(css, /backdrop-filter/i);
