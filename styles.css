@@ -784,3 +784,6 @@ audio {
   .selected-file-actions { gap: 3px; }
   .queue-button { width: 27px; height: 27px; }
 }
+
+.queue-header-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.queue-add { min-height: 32px; padding: 0 10px; font-size: 12px; }
