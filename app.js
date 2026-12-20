@@ -450,8 +450,8 @@ async function processSelectedFile() {
     activeWorker = null;
     samples = null;
 
-    // Keep one untouched copy of the processed master. Each correction pass
-    // starts from these samples so the file is never repeatedly lossy-encoded.
+    // Reuse the transferred master buffer directly. Each correction pass
+    // still starts from these untouched samples, without another full copy.
     let masteredSamples = new Float32Array(processed.samples);
     processed.samples = null;
     const config = outputConfig(settings);
@@ -493,7 +493,9 @@ async function processSelectedFile() {
       gainCorrectionDb += Math.max(-6, Math.min(6, correctionDb));
     }
 
+    try { await engine.deleteFile(masterName); } catch {}
     let outputBytes = await engine.readFile(config.outputName);
+    try { await engine.deleteFile(config.outputName); } catch {}
     if (!(outputBytes instanceof Uint8Array) || !outputBytes.byteLength) throw new Error('The export completed without creating an output file.');
     const outputSize = outputBytes.byteLength;
     let outputBlob = new Blob([outputBytes], { type: mimeFor(settings.format) });
