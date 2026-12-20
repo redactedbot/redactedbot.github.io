@@ -250,44 +250,119 @@ function setProgress(stage, percent, detail = '') {
   els.progressDetail.textContent = detail;
 }
 
+const queueWaveformCache = new Map();
+let queueWaveformContext = null;
+let queueDragIndex = null;
+
+function drawQueueWaveform(canvas, peaks) {
+  const width = Math.max(1, Math.floor(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 2)));
+  const height = Math.max(1, Math.floor(canvas.clientHeight * Math.min(window.devicePixelRatio || 1, 2)));
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#10070c';
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#3b202a';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke();
+  if (!peaks?.length) {
+    ctx.fillStyle = '#805064';
+    for (let x = 3; x < width; x += 7) ctx.fillRect(x, height / 2 - 1, 2, 2);
+    return;
+  }
+  const step = width / peaks.length;
+  ctx.fillStyle = '#d94b78';
+  for (let i = 0; i < peaks.length; i++) {
+    const amplitude = Math.max(1, (peaks[i] || 0) * height * .46);
+    ctx.fillRect(Math.floor(i * step), (height - amplitude) / 2, Math.max(1, Math.ceil(step)), amplitude);
+  }
+}
+
+async function loadQueueWaveform(file) {
+  if (queueWaveformCache.has(file)) return;
+  queueWaveformCache.set(file, { status: 'loading', peaks: null });
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Audio preview is unavailable in this browser.');
+    if (!queueWaveformContext || queueWaveformContext.state === 'closed') queueWaveformContext = new AudioContextClass();
+    const buffer = await queueWaveformContext.decodeAudioData(await file.arrayBuffer());
+    const channelCount = Math.max(1, buffer.numberOfChannels);
+    const channelData = Array.from({ length: channelCount }, (_, channel) => buffer.getChannelData(channel));
+    const count = Math.min(1200, Math.max(180, Math.ceil(buffer.duration * 24)));
+    const peaks = new Float32Array(count);
+    for (let bar = 0; bar < count; bar++) {
+      const first = Math.floor(bar * buffer.length / count);
+      const last = Math.max(first + 1, Math.floor((bar + 1) * buffer.length / count));
+      let peak = 0;
+      for (const samples of channelData) {
+        for (let i = first; i < Math.min(last, buffer.length); i++) peak = Math.max(peak, Math.abs(samples[i]));
+      }
+      peaks[bar] = peak;
+    }
+    queueWaveformCache.set(file, { status: 'ready', peaks, duration: buffer.duration });
+    if (selectedFiles.includes(file)) renderSelectedFiles();
+  } catch {
+    queueWaveformCache.set(file, { status: 'unavailable', peaks: null });
+    if (selectedFiles.includes(file)) renderSelectedFiles();
+  }
+}
+
 function renderSelectedFiles() {
   selectedFile = selectedFiles[0] || null;
   els.selectedFilesList.replaceChildren();
   selectedFiles.forEach((file, index) => {
     const item = document.createElement('li');
     item.className = 'selected-file-item';
+    item.dataset.index = String(index);
     const details = document.createElement('div');
     details.className = 'selected-file-item-details';
+    const topLine = document.createElement('div');
+    topLine.className = 'queue-file-heading';
     const name = document.createElement('strong');
     name.textContent = file.name;
     const meta = document.createElement('span');
     const kind = getMediaInputKind(file);
-    meta.textContent = `${humanBytes(file.size)} · ${file.type || (kind === 'video' ? 'Video file' : 'Audio file')}${kind === 'video' ? ' · audio extracted' : ''}`;
-    details.append(name, meta);
+    const waveform = queueWaveformCache.get(file);
+    const durationText = waveform?.duration ? formatDuration(waveform.duration) : '';
+    meta.textContent = `${humanBytes(file.size)} · ${file.type || (kind === 'video' ? 'Video file' : 'Audio file')}${durationText ? ` · ${durationText}` : kind === 'video' ? ' · video audio' : ''}`;
+    topLine.append(name);
+    const canvas = document.createElement('canvas');
+    canvas.className = 'queue-waveform';
+    canvas.width = 600;
+    canvas.height = 44;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `Waveform preview for ${file.name}`);
+    drawQueueWaveform(canvas, waveform?.peaks);
+    if (waveform?.status === 'loading') canvas.title = 'Creating waveform preview…';
+    else if (waveform?.status === 'unavailable') canvas.title = 'Waveform preview is not supported for this file type; playback order still works.';
+    details.append(topLine, meta, canvas);
     const actions = document.createElement('div');
     actions.className = 'selected-file-actions';
-    const up = document.createElement('button');
-    up.type = 'button'; up.className = 'queue-button'; up.textContent = '↑';
-    up.setAttribute('aria-label', `Move ${file.name} up`);
-    up.disabled = index === 0;
-    up.addEventListener('click', () => moveSelectedFile(index, -1));
-    const down = document.createElement('button');
-    down.type = 'button'; down.className = 'queue-button'; down.textContent = '↓';
-    down.setAttribute('aria-label', `Move ${file.name} down`);
-    down.disabled = index === selectedFiles.length - 1;
-    down.addEventListener('click', () => moveSelectedFile(index, 1));
+    const drag = document.createElement('button');
+    drag.type = 'button'; drag.className = 'queue-button queue-drag-handle'; drag.textContent = '⠿';
+    drag.setAttribute('aria-label', `Drag ${file.name} to change playback order`);
+    drag.title = 'Drag to reorder';
+    drag.addEventListener('pointerdown', (event) => {
+      if (busy || event.button > 0) return;
+      event.preventDefault();
+      queueDragIndex = index;
+      item.classList.add('is-dragging');
+      try { drag.setPointerCapture(event.pointerId); } catch {}
+    });
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'queue-button queue-remove'; remove.textContent = '×';
     remove.setAttribute('aria-label', `Remove ${file.name}`);
     remove.addEventListener('click', () => removeSelectedFile(index));
-    actions.append(up, down, remove);
+    actions.append(drag, remove);
     item.append(details, actions);
     els.selectedFilesList.append(item);
+    if (!waveform) loadQueueWaveform(file);
   });
   els.fileName.textContent = selectedFiles.length
     ? `${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} in playback order` : 'No files selected';
   els.fileMeta.textContent = selectedFiles.length
-    ? `Playback order is shown below · ${humanBytes(selectedFiles.reduce((total, file) => total + file.size, 0))} total`
+    ? `Drag a waveform to change playback order · ${humanBytes(selectedFiles.reduce((total, file) => total + file.size, 0))} total`
     : 'Add files and arrange their playback order.';
   els.selectedFile.hidden = selectedFiles.length === 0;
   els.dropZone.hidden = selectedFiles.length > 0;
@@ -296,6 +371,34 @@ function renderSelectedFiles() {
     ? `Process ${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} in order`
     : 'Choose audio or video files to begin';
 }
+
+function reorderSelectedFile(from, to) {
+  if (busy || from === to || from < 0 || to < 0 || from >= selectedFiles.length || to >= selectedFiles.length) return;
+  const [file] = selectedFiles.splice(from, 1);
+  selectedFiles.splice(to, 0, file);
+  renderSelectedFiles();
+  const moved = els.selectedFilesList.children[to];
+  if (moved) moved.classList.add('is-dragging');
+  clearError(); stopPreviewPlayback(); els.resultPanel.hidden = true;
+}
+
+document.addEventListener('pointermove', (event) => {
+  if (queueDragIndex == null || busy) return;
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.selected-file-item');
+  if (!target) return;
+  const nextIndex = Number(target.dataset.index);
+  if (!Number.isInteger(nextIndex) || nextIndex === queueDragIndex) return;
+  reorderSelectedFile(queueDragIndex, nextIndex);
+  queueDragIndex = nextIndex;
+});
+document.addEventListener('pointerup', () => {
+  queueDragIndex = null;
+  document.querySelectorAll('.selected-file-item.is-dragging').forEach((item) => item.classList.remove('is-dragging'));
+});
+document.addEventListener('pointercancel', () => {
+  queueDragIndex = null;
+  document.querySelectorAll('.selected-file-item.is-dragging').forEach((item) => item.classList.remove('is-dragging'));
+});
 
 function moveSelectedFile(index, direction) {
   if (busy) return;
