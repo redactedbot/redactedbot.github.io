@@ -70,7 +70,6 @@ async function togglePlayback() {
     try {
       await els.resultAudio.play();
     } catch (error) {
-      console.warn('Audio playback could not start:', error);
       els.playerPlayText.textContent = 'Tap to play';
     }
   } else {
@@ -289,8 +288,8 @@ async function ensureFFmpeg() {
       const wasmURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm');
       instance = new FFmpegBrowserClient();
       await instance.load({ coreURL, wasmURL });
-      // The worker has imported the core and instantiated WebAssembly; the
-      // temporary source URLs are no longer needed and can release their blobs.
+      
+      
       for (const url of ffmpegCoreBlobURLs) URL.revokeObjectURL(url);
       ffmpegCoreBlobURLs = [];
       ffmpeg = instance;
@@ -403,7 +402,7 @@ function outputConfig(settings, sampleRate) {
     throw new Error('The processing sample rate is invalid.');
   }
   const args = ['-hide_banner', '-loglevel', 'error', '-f', 'f32le', '-ar', String(sampleRate), '-ac', '1'];
-  // Raw PCM has no header, so pass the actual processing rate to FFmpeg.
+  
   args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
   if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
   else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
@@ -492,16 +491,16 @@ async function processSelectedFile() {
     if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) throw new Error('The decoded audio data is empty or incomplete.');
     let samples;
     if (decodedBytes.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0) {
-      // FFmpeg's readFile buffer is transferred from its worker. View it
-      // directly instead of making a second full-track copy on the main thread.
+      
+      
       samples = new Float32Array(decodedBytes.buffer, decodedBytes.byteOffset, decodedBytes.byteLength / Float32Array.BYTES_PER_ELEMENT);
     } else {
       const alignedBytes = decodedBytes.slice();
       samples = new Float32Array(alignedBytes.buffer);
     }
     decodedBytes = null;
-    // These inputs have already been decoded. Remove their virtual FS copies
-    // before the DSP worker allocates its working buffers.
+    
+    
     try { await engine.deleteFile(rawName); } catch {}
     try { await engine.deleteFile(inputName); } catch {}
     if (!samples.length) throw new Error('The audio track contains no samples.');
@@ -519,8 +518,8 @@ async function processSelectedFile() {
     activeWorker = null;
     samples = null;
 
-    // Reuse the transferred master buffer directly. Each correction pass
-    // still starts from these untouched samples, without another full copy.
+    
+    
     let masteredSamples = new Float32Array(processed.samples);
     processed.samples = null;
     const config = outputConfig(settings, processed.sampleRate);
@@ -613,7 +612,6 @@ async function processSelectedFile() {
     setProgress(fullyVerified ? 'Finished — targets verified' : 'Exported — review levels', 100, completionDetail);
     els.processButtonText.textContent = 'Master created';
   } catch (error) {
-    console.error(error);
     setError(error?.message || 'Something went wrong while processing this file.');
     els.progressPanel.hidden = true;
   } finally {
