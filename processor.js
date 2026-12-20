@@ -8,20 +8,20 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const dbToAmp = (db) => 10 ** (db / 20);
 const ampToDb = (amp) => amp <= 0 ? -120 : 20 * Math.log10(amp);
 
-function rms(data) {
+export function rms(data) {
   if (!data.length) return 0;
   let sum = 0;
   for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
   return Math.sqrt(sum / data.length);
 }
 
-function maxAbs(data) {
+export function maxAbs(data) {
   let peak = 0;
   for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
   return peak;
 }
 
-function percentile(source, p) {
+export function percentile(source, p) {
   if (!source.length) return 0;
   const a = source instanceof Float32Array ? new Float32Array(source) : Float32Array.from(source);
   const k = clamp(Math.floor((a.length - 1) * p), 0, a.length - 1);
@@ -143,12 +143,12 @@ function bandpassZero(data, low, high, fs) {
 function highpassOne(data, freq, fs) { return onePassBiquad(data, biquadCoefficients('high', freq, fs)); }
 function lowpassOne(data, freq, fs) { return onePassBiquad(data, biquadCoefficients('low', freq, fs)); }
 
-function shelf(data, freq, gainDb, fs, shelfType = 'low') {
+function shelf(data, freq, gainDb, fs, shelfType = 'low', q = Math.SQRT1_2) {
   if (gainDb === 0) return data;
   const A = 10 ** (gainDb / 40);
   const w0 = 2 * Math.PI * freq / fs;
   const cw = Math.cos(w0), sw = Math.sin(w0);
-  const alpha = sw / Math.SQRT2;
+  const alpha = sw / (2 * q);
   const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
   let b0, b1, b2, a0, a1, a2;
   if (shelfType === 'low') {
@@ -485,16 +485,88 @@ function limiterStage(signal, fs, pushDb, releaseMs = 60) {
   return downsample2(limited, signal.length);
 }
 
-function measureLufs(signal, fs) {
-  const hp = highpassOne(signal, 38, fs);
-  const presence = highpassOne(hp, 1500, fs);
-  let sum = 0;
-  for (let i = 0; i < hp.length; i++) {
-    const weighted = hp[i] + 0.585 * presence[i];
-    sum += weighted * weighted;
+/**
+ * Integrated mono loudness meter following the K-weighting and two-stage
+ * gating procedure in ITU-R BS.1770-5 / EBU R 128.
+ *
+ * For programme durations >= 400 ms this uses complete 400 ms blocks with
+ * 75% overlap, a -70 LKFS absolute gate, and a -10 LU relative gate.
+ * For shorter clips, a single partial block is used as a practical fallback.
+ */
+export function measureLufs(signal, fs) {
+  if (!signal || !Number.isFinite(fs) || fs < 8000 || fs > 384000) {
+    throw new Error('A valid audio signal and sample rate are required for loudness measurement.');
   }
-  const mean = hp.length ? sum / hp.length : 0;
-  return mean <= 0 ? -70 : -0.691 + 10 * Math.log10(mean);
+  const length = signal.length;
+  if (!length) return -70;
+
+  // K-weighting: high-shelf pre-filter followed by the RLB high-pass filter.
+  // The parameters are the BS.1770 analog-prototype design values; the
+  // biquads are recalculated for the actual sample rate.
+  const shelfFiltered = shelf(signal, 1681.974450955533, 3.999843853973347, fs, 'high', 0.7071752369554196);
+  const weighted = highpassOne(shelfFiltered, 38.13547087602444, fs, 0.5003270373238773);
+
+  const standardBlock = Math.max(1, Math.round(fs * 0.4));
+  const blockSize = Math.min(length, standardBlock);
+  const hopSize = blockSize === standardBlock
+    ? Math.max(1, Math.round(standardBlock * 0.25))
+    : blockSize;
+  if (!blockSize) return -70;
+
+  // Rolling double-precision energy sum avoids repeatedly summing overlapping
+  // blocks and limits accumulated rounding error for long recordings.
+  let rollingEnergy = 0;
+  for (let i = 0; i < blockSize; i++) {
+    const sample = weighted[i];
+    if (!Number.isFinite(sample)) throw new Error('The audio contains invalid samples and cannot be measured.');
+    rollingEnergy += sample * sample;
+  }
+
+  const blockEnergies = [];
+  const blockLoudness = [];
+  let start = 0;
+  while (start + blockSize <= length) {
+    const meanSquare = Math.max(0, rollingEnergy / blockSize);
+    const blockLufs = meanSquare > 0 ? -0.691 + 10 * Math.log10(meanSquare) : -Infinity;
+    blockEnergies.push(meanSquare);
+    blockLoudness.push(blockLufs);
+
+    const nextStart = start + hopSize;
+    if (nextStart + blockSize > length) break;
+    for (let i = 0; i < hopSize; i++) {
+      const outgoing = weighted[start + i];
+      const incoming = weighted[start + blockSize + i];
+      rollingEnergy += incoming * incoming - outgoing * outgoing;
+    }
+    start = nextStart;
+  }
+
+  // Absolute gate: -70 LKFS.
+  let absoluteEnergy = 0;
+  let absoluteCount = 0;
+  for (let i = 0; i < blockEnergies.length; i++) {
+    if (blockLoudness[i] > -70) {
+      absoluteEnergy += blockEnergies[i];
+      absoluteCount++;
+    }
+  }
+  if (!absoluteCount) return -70;
+
+  const absoluteMean = absoluteEnergy / absoluteCount;
+  const relativeGate = -0.691 + 10 * Math.log10(absoluteMean) - 10;
+
+  // Relative gate: 10 LU below the absolute-gated loudness.
+  let gatedEnergy = 0;
+  let gatedCount = 0;
+  for (let i = 0; i < blockEnergies.length; i++) {
+    if (blockLoudness[i] > -70 && blockLoudness[i] > relativeGate) {
+      gatedEnergy += blockEnergies[i];
+      gatedCount++;
+    }
+  }
+  if (!gatedCount) return -70;
+  const finalMean = gatedEnergy / gatedCount;
+  return finalMean > 0 ? -0.691 + 10 * Math.log10(finalMean) : -70;
 }
 
 function finalLufsAndCeiling(signal, fs, targetLufs, targetDbfs) {
@@ -538,6 +610,18 @@ export async function processAudio(input, sourceRate, settings) {
   if (!mono.length) throw new Error('The decoded audio track is empty.');
   if (!Number.isFinite(sourceRate) || sourceRate < 8000 || sourceRate > 384000) throw new Error('The source sample rate could not be identified.');
   if (!Number.isFinite(targetLufs) || targetLufs < -30 || targetLufs > 20) throw new Error('Target LUFS must be between -30 and +20.');
+  if (!['ogg', 'wav', 'flac', 'mp3', 'm4a', 'opus'].includes(ext)) throw new Error('The selected export format is not supported.');
+  const requestedCeiling = settings.targetDbfs === '' || settings.targetDbfs == null ? null : Number(settings.targetDbfs);
+  if (requestedCeiling != null && (!Number.isFinite(requestedCeiling) || requestedCeiling < -30 || requestedCeiling > 0)) {
+    throw new Error('Peak ceiling must be between -30 and 0 dBFS.');
+  }
+  let inputPeak = 0;
+  for (let i = 0; i < mono.length; i++) {
+    const sample = mono[i];
+    if (!Number.isFinite(sample)) throw new Error('The decoded audio contains invalid sample values.');
+    inputPeak = Math.max(inputPeak, Math.abs(sample));
+  }
+  if (inputPeak < 1e-12) throw new Error('The audio is digital silence, so there is no measurable loudness to master.');
   reportProgress('Analyzing audio', 4, 'Measuring frequency content and dynamics');
   await yieldControl();
 
@@ -625,7 +709,7 @@ export async function processAudio(input, sourceRate, settings) {
     for (let i = 0; i < cleanMaster.length; i++) cleanMaster[i] *= g;
   }
   let targetCeiling = settings.targetDbfs === '' || settings.targetDbfs == null ? null : Number(settings.targetDbfs);
-  if (targetCeiling != null && (!Number.isFinite(targetCeiling) || targetCeiling < -30 || targetCeiling > 30)) throw new Error('Peak ceiling must be between -30 and +30 dBFS.');
+  if (targetCeiling != null && (!Number.isFinite(targetCeiling) || targetCeiling < -30 || targetCeiling > 0)) throw new Error('Peak ceiling must be between -30 and 0 dBFS.');
   if (targetCeiling == null && !['ogg', 'wav', 'opus'].includes(ext)) targetCeiling = -0.1;
   if (targetCeiling != null && targetCeiling > 0 && !['ogg', 'wav', 'opus'].includes(ext)) targetCeiling = -0.1;
   // Lossy codecs can change decoded sample peaks slightly. Leave a small
