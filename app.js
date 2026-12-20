@@ -6,7 +6,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -451,6 +451,8 @@ async function processSelectedFile() {
     els.resultAudio.load();
     els.resultLufs.textContent = `${finalMetrics.measuredLufs >= 0 ? '+' : ''}${finalMetrics.measuredLufs.toFixed(2)} LUFS`;
     els.resultPeak.textContent = `${finalMetrics.measuredPeak.toFixed(2)} dBFS`;
+    els.resultRms.textContent = `${finalMetrics.measuredRms.toFixed(2)} dBFS`;
+    els.resultCrest.textContent = `${finalMetrics.crestFactor.toFixed(2)} dB`;
     els.resultRate.textContent = `${processed.sampleRate.toLocaleString()} Hz`;
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
