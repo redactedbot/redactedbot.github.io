@@ -37,6 +37,9 @@ test('encoded exports are measured after decoding', async () => {
   assert.match(app, /waitForMeasurement\(/);
   assert.match(processor, /type === 'measure'/);
   assert.match(processor, /measuredLufs: measureLufs\(samples, sampleRate\)/);
+  assert.match(processor, /\.{3}measureSampleStats\(samples\)/);
+  assert.match(processor, /BS1770_PRE_FILTER/);
+  assert.match(processor, /relativeGate = .* - 10/);
 });
 
 test('format reference contains all supported export formats', async () => {
