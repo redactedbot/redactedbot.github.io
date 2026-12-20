@@ -24,3 +24,9 @@ The public GitHub Pages entry point remains `index.html`. It loads `styles.css` 
 5. Up to eight correction passes start from the uncompressed processed master; the result is reported as verified only when the loudness and peak tolerances are satisfied.
 
 The current processing path downmixes the selected audio stream to mono; stereo imaging is not preserved. The application flow does not include an audio upload endpoint.
+
+## iPad and mobile Safari memory handling
+
+iPadOS devices use a lower-memory path: input PCM is passed by transferable buffer instead of copied, DC removal happens in place, FFmpeg temporary input and decoded files are removed before DSP begins, and intermediate DSP arrays are released after their final use. High-rate processing is capped at 44.1 kHz (48 kHz for Opus) in this mode, and the bandwidth scan uses a shorter analysis window. The page also disables backdrop-filter compositing on iOS WebKit and uses solid crimson surfaces.
+
+These changes reduce peak working memory; they do not guarantee that arbitrarily long or unusually large source files fit every iPad's available memory.
