@@ -204,7 +204,7 @@ test('automatic tonal EQ is applied and shown in the export results', async () =
 test('every export downloads with the Audio filename and completion has no detail footer', async () => {
   const [app, html] = await Promise.all([read('app.js'), read('index.html')]);
   assert.match(app, /const downloadName = `Audio\.\$\{settings\.format\}`/);
-  assert.match(app, /setProgress\(fullyVerified \? 'Finished' : 'Exported — review levels', 100\)/);
+  assert.match(app, /els\.progressPanel\.hidden = true/);
   assert.doesNotMatch(app, /completionDetail|outputSize/);
   assert.doesNotMatch(html, /id="resultNote"/);
   assert.match(html, /aria-label="Full waveform of the exported audio, fitted to the available width"/);
@@ -406,7 +406,7 @@ test('multiple audio and video files can be queued and reordered before a single
   assert.match(app, /moveDown\.addEventListener\('click', \(\) => moveSelectedFile\(index, 1\)\)/);
   assert.match(app, /moveUp\.addEventListener\('click', \(\) => moveSelectedFile\(index, -1\)\)/);
   assert.match(app, /moveDown\.addEventListener\('click', \(\) => moveSelectedFile\(index, 1\)\)/);
-  assert.match(app, /-combined/);
+  assert.match(app, /const downloadName = `Audio\.\$\{settings\.format\}`/);
   assert.match(css, /\.selected-files-list/);
   assert.match(css, /\.selected-file-item/);
 });
