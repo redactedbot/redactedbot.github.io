@@ -87,7 +87,7 @@ test('processing locks every editing and playback control until processing ends'
     "document.querySelectorAll('button, input, select, textarea')",
     "workspace.inert = locked",
     "document.querySelectorAll('input[type=\"range\"]')",
-    "event.target?.matches?.('input[type=range]')",
+    "event.target?.matches?.('input[type=\"range\"]')",
     "event.stopImmediatePropagation()",
     "els.dropZone.setAttribute('aria-disabled', String(locked))",
     "els.downloadLink.setAttribute('aria-disabled', String(locked))",
