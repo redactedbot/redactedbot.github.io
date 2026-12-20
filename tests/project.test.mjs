@@ -109,7 +109,7 @@ test('waveform is derived from decoded export samples and drawn at physical-pixe
   const app = await read('app.js');
   const waveform = await read('waveform.js');
   assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js'"));
-  assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
+  assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples, WAVEFORM_MAX_BARS)'));
   assert.ok(app.includes('const pixelWidth = Math.max(1, Math.round(bounds.width * scale))'));
   assert.ok(app.includes('const firstPeak = Math.floor(x * peakCount / pixelWidth)'));
   assert.ok(app.includes('context.fillRect(x, top, 1, Math.max(1, bottom - top))'));
