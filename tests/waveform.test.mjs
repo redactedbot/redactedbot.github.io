@@ -51,3 +51,8 @@ test('multi-channel waveform safely ignores invalid and empty channels', () => {
   assert.equal(createWaveformPeaksFromChannels([null, new Float32Array()]).length, 0);
   assert.throws(() => createWaveformPeaksFromChannels([new Float32Array([1])], 0), RangeError);
 });
+
+test('multi-channel waveform preserves floating-point headroom above full scale', () => {
+  const channels = [new Float32Array([-1.7, 0.2]), new Float32Array([0.4, 1.4])];
+  assert.deepEqual(Array.from(createWaveformPeaksFromChannels(channels, 2)), [-1.7, 0.4, 0.2, 1.4]);
+});
