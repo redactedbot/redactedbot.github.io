@@ -73,7 +73,8 @@ test('iPad Safari uses the lower-memory audio path', async () => {
   assert.match(app, /masteredSamples = null/);
   assert.match(app, /outputBytes = null/);
   assert.match(processor, /settings\.mobileMemoryMode/);
-  assert.match(processor, /mobileRateLimit/);
+  assert.match(processor, /chooseOutputSampleRate\(sourceRate, ext\)/);
+  assert.doesNotMatch(processor, /mobileRateLimit/);
   assert.match(processor, /settings\.mobileMemoryMode \? 8 : 30/);
   assert.match(processor, /upperAbs = null/);
   assert.match(processor, /combinedEst = null/);
@@ -87,6 +88,17 @@ test('application DOM lookups are backed by HTML IDs', async () => {
   const lookups = [...app.matchAll(/\$\('([^']+)'\)/g)].map((match) => match[1]);
   const missing = [...new Set(lookups)].filter((id) => !htmlIds.has(id));
   assert.deepEqual(missing, []);
+});
+
+test('FFmpeg receives a sample rate selected from the source and codec', async () => {
+  const [app, processor] = await Promise.all([read('app.js'), read('processor.js')]);
+  assert.match(app, /function outputConfig\(settings, sampleRate\)/);
+  assert.match(app, /'-ar', String\(sampleRate\)/);
+  assert.match(app, /outputConfig\(settings, processed\.sampleRate\)/);
+  assert.doesNotMatch(app, /'-ar', '44100'/);
+  assert.doesNotMatch(app, /sampleRateIndex/);
+  assert.match(processor, /export function chooseOutputSampleRate\(sourceRate, format\)/);
+  assert.match(processor, /\['ogg', 'wav', 'flac'\]\.includes\(format\)\) return sourceRate/);
 });
 
 test('encoded exports are measured after decoding', async () => {
