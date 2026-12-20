@@ -31,3 +31,8 @@ The current mastering pipeline downmixes the selected audio stream to mono befor
 ## Meter differences and limitations
 
 LUFS is an estimate of programme loudness, not a guarantee of identical perceived loudness across different material, playback systems, or listening conditions. Different meters may use different channel layouts, gating choices, or true-peak methods. Compare readings using the same standard and channel configuration when precise agreement matters.
+
+
+## Normative reference
+
+Implementation reference: [ITU-R Recommendation BS.1770-5 (11/2023)](https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1770-5-202311-I%21%21PDF-E.pdf), especially Annex 1 for K-weighted integrated loudness and Annex 2 for true-peak measurement. The recommendation specifies 400 ms gating blocks with 75% overlap, excludes incomplete trailing blocks, and uses the -70 LKFS absolute gate followed by a relative gate 10 LU below the absolute-gated result. This application implements the mono integrated-loudness path; it does not implement the Annex 2 true-peak meter.
