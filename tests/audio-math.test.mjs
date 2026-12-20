@@ -239,6 +239,33 @@ test('digital silence is not reported as a successfully mastered signal', async 
 });
 
 
+test('combined mastering records independent EQ decisions for every source track', async () => {
+  const sampleRate = 48000;
+  const length = sampleRate;
+  const bassHeavy = new Float32Array(length);
+  const brightHeavy = new Float32Array(length);
+  for (let index = 0; index < length; index++) {
+    const time = index / sampleRate;
+    bassHeavy[index] = 0.48 * Math.sin(2 * Math.PI * 60 * time)
+      + 0.12 * Math.sin(2 * Math.PI * 1000 * time);
+    brightHeavy[index] = 0.18 * Math.sin(2 * Math.PI * 1000 * time)
+      + 0.42 * Math.sin(2 * Math.PI * 9000 * time);
+  }
+  const result = await processAudio([bassHeavy, brightHeavy], sampleRate, {
+    format: 'wav',
+    targetLufs: -14,
+    targetDbfs: '',
+    mobileMemoryMode: true
+  });
+  assert.equal(result.trackTonalCorrections.length, 2);
+  for (const correction of result.trackTonalCorrections) {
+    assert.ok(Number.isFinite(correction.bassDb));
+    assert.ok(Number.isFinite(correction.trebleDb));
+    assert.equal(correction.sampleCount, length);
+  }
+  assert.ok(result.trackTonalCorrections.some((correction) => correction.bassDb !== 0 || correction.trebleDb !== 0));
+});
+
 test('iPad memory mode preserves source sample rate for WAV', async () => {
   const sampleRate = 96000;
   const samples = new Float32Array(sampleRate * 2);
