@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('GitHub Pages entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', '.nojekyll', 'tests/audio-math.test.mjs']) {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'waveform.js', '.nojekyll', 'tests/audio-math.test.mjs', 'tests/waveform.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -49,6 +49,33 @@ test('encoded exports are measured after decoding', async () => {
   assert.match(processor, /\.{3}measureSampleStats\(samples\)/);
   assert.match(processor, /BS1770_PRE_FILTER/);
   assert.match(processor, /relativeGate = .* - 10/);
+});
+
+test('waveform preview is rendered from source samples without a download link', async () => {
+  const [html, app, processor] = await Promise.all([
+    read('index.html'), read('app.js'), read('processor.js')
+  ]);
+  assert.match(html, /<canvas id="waveformCanvas"/);
+  assert.match(html, /STATIC IMAGE/);
+  assert.match(app, /import \{ drawWaveform \} from '\.\/waveform\.js'/);
+  assert.match(app, /drawWaveform\(els\.waveformCanvas, processed\.waveformSummary/);
+  assert.match(processor, /import \{ createWaveformSummary \} from '\.\/waveform\.js'/);
+  assert.match(processor, /createWaveformSummary\(mono, 1920\)/);
+  assert.match(processor, /waveformSummary,/);
+  assert.doesNotMatch(html, /download=["'][^"']*waveform/i);
+});
+
+test('OGG settings accept Q0-Q10 and pass the selected value to libvorbis', async () => {
+  const [app, formatsText] = await Promise.all([
+    read('app.js'), read('config/export-formats.json')
+  ]);
+  const ogg = JSON.parse(formatsText).ogg.quality;
+  assert.equal(ogg.min, 0);
+  assert.equal(ogg.max, 10);
+  assert.deepEqual(ogg.values, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.match(app, /ogg: \{ min: 0, max: 10, step: 1, value: 6/);
+  assert.match(app, /ogg: \[0, 10\]/);
+  assert.match(app, /args\.push\('-c:a', 'libvorbis', '-q:a', String\(quality\)\)/);
 });
 
 test('format reference contains all supported export formats', async () => {
