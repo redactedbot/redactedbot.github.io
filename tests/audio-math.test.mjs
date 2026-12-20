@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   measureLufs,
+  chooseOutputSampleRate,
   measureSampleStats,
   maxAbs,
   percentile,
@@ -104,6 +105,37 @@ test('percentile quickselect matches a sorted reference over deterministic data'
 
 
 
+
+
+test('WAV, FLAC and OGG preserve each supported source sample rate', () => {
+  for (const sourceRate of [8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000, 384000]) {
+    for (const format of ['wav', 'flac', 'ogg']) {
+      assert.equal(chooseOutputSampleRate(sourceRate, format), sourceRate,
+        `${format} should preserve ${sourceRate} Hz`);
+    }
+  }
+});
+
+test('restricted encoders use the nearest rate they support, not a site-wide default', () => {
+  assert.equal(chooseOutputSampleRate(96000, 'mp3'), 48000);
+  assert.equal(chooseOutputSampleRate(44100, 'mp3'), 44100);
+  assert.equal(chooseOutputSampleRate(32000, 'mp3'), 32000);
+
+  assert.equal(chooseOutputSampleRate(96000, 'm4a'), 96000);
+  assert.equal(chooseOutputSampleRate(384000, 'm4a'), 96000);
+  assert.equal(chooseOutputSampleRate(44100, 'm4a'), 44100);
+
+  assert.equal(chooseOutputSampleRate(96000, 'opus'), 48000);
+  assert.equal(chooseOutputSampleRate(44100, 'opus'), 48000);
+  assert.equal(chooseOutputSampleRate(24000, 'opus'), 24000);
+  assert.equal(chooseOutputSampleRate(8000, 'opus'), 8000);
+});
+
+test('sample-rate selection rejects invalid rates and unknown formats', () => {
+  assert.throws(() => chooseOutputSampleRate(0, 'wav'), /valid source sample rate/);
+  assert.throws(() => chooseOutputSampleRate(44100, 'unknown'), /no sample-rate policy/);
+});
+
 test('positive dBFS peak ceilings are rejected before DSP begins', async () => {
   await assert.rejects(
     processAudio(new Float32Array([0.1]), 44100, {
@@ -132,7 +164,7 @@ test('digital silence is not reported as a successfully mastered signal', async 
 });
 
 
-test('iPad memory mode avoids unnecessary high-rate DSP buffers', async () => {
+test('iPad memory mode preserves source sample rate for WAV', async () => {
   const sampleRate = 96000;
   const samples = new Float32Array(sampleRate * 2);
   for (let i = 0; i < samples.length; i++) {
@@ -146,7 +178,7 @@ test('iPad memory mode avoids unnecessary high-rate DSP buffers', async () => {
     targetDbfs: '',
     mobileMemoryMode: true
   });
-  assert.equal(result.sampleRate, 44100);
-  assert.equal(result.samples.length, 88200);
+  assert.equal(result.sampleRate, 96000);
+  assert.equal(result.samples.length, 192000);
   assert.ok(Number.isFinite(result.measuredLufs));
 });
