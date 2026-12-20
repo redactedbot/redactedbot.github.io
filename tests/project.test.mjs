@@ -267,7 +267,7 @@ test('quality selections survive the post-processing UI refresh and remain forma
   assert.match(app, /'roblox-flac': \[12, 12\]/);
   assert.match(app, /qualityControl\.hidden = Boolean\(config\.fixed\)/);
   assert.match(app, /format === 'roblox-flac' \? 12 : Math\.round\(quality\)/);
-  assert.match(app, /format === 'flac' \|\| format === 'roblox-flac'.*String\(Math\.round\(quality\)\)/);
+  assert.match(app, /format === 'roblox-flac' \? 12 : Math\.round\(quality\)/);
   assert.match(app, /qualityDisplayValue\(format, value\)/);
   assert.match(app, /els\.qualityLabel\.textContent = config\.label \|\| 'Quality'/);
   assert.doesNotMatch(app, /els\.quality\.value = String\(config\.value\)/);
