@@ -6,6 +6,7 @@ const required = [
   'styles.css',
   'app.js',
   'processor.js',
+  'media-input.js',
   'ffmpeg-worker.js',
   'assets/manifest.webmanifest',
   'config/export-formats.json',
@@ -14,6 +15,7 @@ const required = [
   'docs/architecture.md',
   'docs/ios-compatibility.md',
   'tests/audio-math.test.mjs',
+  'tests/media-input.test.mjs',
   'tests/project.test.mjs'
 ];
 
