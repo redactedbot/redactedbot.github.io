@@ -435,7 +435,6 @@ async function processSelectedFile() {
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
 
-    const loudnessMiss = Math.abs(settings.targetLufs - finalMetrics.measuredLufs);
     const ceilingLimited = processed.ceiling != null
       && finalMetrics.measuredPeak >= processed.ceiling - 0.05
       && settings.targetLufs - finalMetrics.measuredLufs > 0.05;
