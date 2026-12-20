@@ -1,7 +1,7 @@
-/* Redacted Bot audio processing.
- * All processing is performed locally in a dedicated Web Worker.
- * The filter and mastering stages follow the adaptive pipeline in main.py.
- */
+
+
+
+
 
 const EPS = 1e-12;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -326,7 +326,7 @@ function upsample2(data) {
 function downsample2(data, wantedLength) {
   const n = wantedLength;
   const out = new Float32Array(n);
-  // A compact Blackman-windowed half-band low-pass before decimation.
+  
   const taps = 13, half = (taps - 1) / 2;
   for (let i = 0; i < n; i++) {
     const center = i * 2;
@@ -507,14 +507,14 @@ function limiterStage(signal, fs, pushDb, releaseMs = 60) {
   return out;
 }
 
-/**
- * Integrated mono loudness meter following the K-weighting and two-stage
- * gating procedure in ITU-R BS.1770-5 / EBU R 128.
- *
- * For programme durations >= 400 ms this uses complete 400 ms blocks with
- * 75% overlap, a -70 LKFS absolute gate, and a -10 LU relative gate.
- * For shorter clips, a single partial block is used as a practical fallback.
- */
+
+
+
+
+
+
+
+
 export function measureSampleStats(signal) {
   if (!signal || !signal.length) {
     return { measuredPeak: -120, measuredRms: -120, crestFactor: 0, dcOffsetDbfs: -120 };
@@ -543,9 +543,9 @@ export function measureSampleStats(signal) {
 }
 
 const BS1770_REFERENCE_RATE = 48000;
-// ITU-R BS.1770-5 Annex 1 K-weighting coefficients at 48 kHz.
-// The digital biquads are converted back through the bilinear transform and
-// re-designed at the actual rate, rather than reusing 48 kHz coefficients.
+
+
+
 const BS1770_PRE_FILTER = {
   b: [1.53512485958697, -2.69169618940638, 1.19839281085285],
   a: [1, -1.69065929318241, 0.73248077421585],
@@ -556,12 +556,12 @@ const BS1770_RLB_FILTER = {
 };
 
 function redesignBiquad(reference, sampleRate) {
-  // Transform the 48 kHz digital transfer function through its bilinear
-  // analog prototype and back at the requested rate. The substitution is
-  // q_ref = ((1-r) + (1+r)q) / ((1+r) + (1-r)q), r = fs / 48000.
-  // Expanding numerator and denominator independently preserves the exact
-  // reference coefficients at 48 kHz and the intended analog response at
-  // other rates.
+  
+  
+  
+  
+  
+  
   const ratio = sampleRate / BS1770_REFERENCE_RATE;
   const u = 1 - ratio;
   const v = 1 + ratio;
@@ -588,12 +588,12 @@ function kWeightMono(signal, sampleRate) {
   return weighted;
 }
 
-/**
- * Integrated mono loudness meter following ITU-R BS.1770-5 Annex 1.
- * Uses K-weighting, 400 ms blocks with 75% overlap, a -70 LKFS absolute
- * gate, then a -10 LU relative gate. For clips shorter than 400 ms, a
- * single partial block is used as a documented practical fallback.
- */
+
+
+
+
+
+
 export function measureLufs(signal, fs) {
   if (!signal || !Number.isFinite(fs) || fs < 8000 || fs > 384000) {
     throw new Error('A valid audio signal and sample rate are required for loudness measurement.');
@@ -609,8 +609,8 @@ export function measureLufs(signal, fs) {
     : blockSize;
   if (!blockSize) return -70;
 
-  // Rolling Float64 energy accumulation avoids repeatedly summing overlapping
-  // blocks and reduces numeric drift on long recordings.
+  
+  
   let rollingEnergy = 0;
   for (let i = 0; i < blockSize; i++) {
     const sample = weighted[i];
@@ -637,7 +637,7 @@ export function measureLufs(signal, fs) {
     start = nextStart;
   }
 
-  // Absolute gate: -70 LKFS.
+  
   let absoluteEnergy = 0;
   let absoluteCount = 0;
   for (let i = 0; i < blockEnergies.length; i++) {
@@ -651,7 +651,7 @@ export function measureLufs(signal, fs) {
   const absoluteMean = absoluteEnergy / absoluteCount;
   const relativeGate = -0.691 + 10 * Math.log10(absoluteMean) - 10;
 
-  // Relative gate: 10 LU below the absolute-gated loudness.
+  
   let gatedEnergy = 0;
   let gatedCount = 0;
   for (let i = 0; i < blockEnergies.length; i++) {
@@ -701,10 +701,10 @@ function nearestSupportedSampleRate(sourceRate, supportedRates) {
   return nearest;
 }
 
-/**
- * Preserve the decoded source rate unless the selected codec has a restricted
- * set of encoder rates. WAV, FLAC and Vorbis keep the source rate unchanged.
- */
+
+
+
+
 export function chooseOutputSampleRate(sourceRate, format) {
   if (!Number.isFinite(sourceRate) || sourceRate < 8000 || sourceRate > 384000) {
     throw new Error('A valid source sample rate is required.');
@@ -757,8 +757,8 @@ export async function processAudio(input, sourceRate, settings) {
   reportProgress('Analyzing audio', 4, 'Measuring frequency content and dynamics');
   await yieldControl();
 
-  // The input buffer is exclusively owned by this worker after transfer,
-  // so remove DC in place instead of allocating another full-track array.
+  
+  
   let mean = 0;
   for (let i = 0; i < mono.length; i++) mean += mono[i];
   mean /= mono.length;
@@ -766,7 +766,7 @@ export async function processAudio(input, sourceRate, settings) {
   input = null;
 
   const bandwidth = detectBandwidth(mono, sourceRate, settings.mobileMemoryMode ? 8 : 30);
-  // Keep the source sample rate except where the selected encoder restricts it.
+  
   const effectiveRate = chooseOutputSampleRate(sourceRate, ext);
   const rateDetail = effectiveRate === sourceRate
     ? `Keeping source sample rate at ${sourceRate.toLocaleString()} Hz`
@@ -866,9 +866,9 @@ export async function processAudio(input, sourceRate, settings) {
   if (targetCeiling != null && (!Number.isFinite(targetCeiling) || targetCeiling < -30 || targetCeiling > 0)) throw new Error('Peak ceiling must be between -30 and 0 dBFS.');
   if (targetCeiling == null && !['ogg', 'wav', 'opus'].includes(ext)) targetCeiling = -0.1;
   if (targetCeiling != null && targetCeiling > 0 && !['ogg', 'wav', 'opus'].includes(ext)) targetCeiling = -0.1;
-  // Lossy codecs can change decoded sample peaks slightly. Leave a small
-  // pre-encode margin, then the export pipeline measures and uses that margin
-  // to match the requested loudness without crossing the user's peak ceiling.
+  
+  
+  
   const codecSafetyDb = ['ogg', 'opus', 'mp3', 'm4a'].includes(ext) && targetCeiling != null ? 0.4 : 0;
   const processingCeiling = targetCeiling == null ? null : targetCeiling - codecSafetyDb;
   const finalMix = finalLufsAndCeiling(cleanMaster, fs, targetLufs, processingCeiling);
