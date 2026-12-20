@@ -1,4 +1,6 @@
-export function createWaveformPeaks(samples, maximumBars = 32768) {
+export const WAVEFORM_MAX_BARS = 131072;
+
+export function createWaveformPeaks(samples, maximumBars = WAVEFORM_MAX_BARS) {
   if (!(samples instanceof Float32Array) || samples.length === 0) return new Float32Array(0);
   if (!Number.isInteger(maximumBars) || maximumBars < 1) {
     throw new RangeError('maximumBars must be a positive integer.');
