@@ -1,4 +1,4 @@
-/* AudioProc browser DSP port.
+/* Redacted Bot audio processing.
  * All processing is performed locally in a dedicated Web Worker.
  * The filter and mastering stages follow the adaptive pipeline in main.py.
  */
