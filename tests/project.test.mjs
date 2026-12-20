@@ -61,7 +61,7 @@ test('removed header and disclosures stay absent from the page', async () => {
   assert.doesNotMatch(css, /\.intro|\.processing-note|\.privacy-note|\.fine-print/);
 });
 
-test('page keeps the dark-crimson palette and has no waveform feature', async () => {
+test('page keeps the dark-crimson palette and includes an exported-audio waveform', async () => {
   const [css, html, manifestText, app, processor] = await Promise.all([
     read('styles.css'), read('index.html'), read('assets/manifest.webmanifest'),
     read('app.js'), read('processor.js')
@@ -72,8 +72,12 @@ test('page keeps the dark-crimson palette and has no waveform feature', async ()
   assert.match(html, /name="theme-color" content="#0a0407"/);
   assert.match(css, /--page: #090407/);
   assert.match(css, /--accent: #d72e54/);
-  assert.doesNotMatch(html + app + processor, /waveformCanvas|waveform-card|drawWaveform|createWaveformSummary|waveformSummary/i);
-  assert.doesNotMatch(html, /<canvas/i);
+  assert.match(html, /id="waveformCanvas" class="waveform-canvas"/);
+  assert.match(app, /function createWaveformPeaks\(samples, maximumBars = 720\)/);
+  assert.match(app, /const waveformPeaks = createWaveformPeaks\(samples\)/);
+  assert.match(app, /function drawWaveform\(\)/);
+  assert.match(css, /\.waveform-canvas\s*\{/);
+  assert.match(app, /currentWaveformPeaks = finalMetrics\.waveformPeaks/);
 });
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
@@ -157,7 +161,8 @@ test('FFmpeg receives a sample rate selected from the source and codec', async (
   assert.doesNotMatch(app, /'-ar', '44100'/);
   assert.doesNotMatch(app, /sampleRateIndex/);
   assert.match(processor, /export function chooseOutputSampleRate\(sourceRate, format\)/);
-  assert.match(processor, /\['ogg', 'wav', 'flac'\]\.includes\(format\)\) return sourceRate/);
+  assert.match(processor, /if \(format === 'ogg'\) return Math\.min\(sourceRate, 192000\)/);
+  assert.match(processor, /\['wav', 'flac'\]\.includes\(format\)\) return sourceRate/);
 });
 
 test('encoded exports are measured after decoding', async () => {
@@ -223,4 +228,15 @@ test('format reference contains all supported export formats', async () => {
   assert.deepEqual(Object.keys(formats).filter((key) => key !== 'sampleRatePolicy').sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav']);
   assert.equal(formats.ogg.quality.default, 6);
   assert.equal(formats.wav.bitDepth, 32);
+});
+
+
+test('runtime source files contain no source comments or console output', async () => {
+  const files = await Promise.all([
+    read('app.js'), read('processor.js'), read('ffmpeg-worker.js'), read('media-input.js')
+  ]);
+  const source = files.join('\n');
+  assert.doesNotMatch(source, /^\s*\/\//m);
+  assert.doesNotMatch(source, /\/\*[\s\S]*?\*\//);
+  assert.doesNotMatch(source, /\bconsole\s*\.\s*(log|info|warn|error|debug|trace)\s*\(/);
 });
