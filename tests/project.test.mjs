@@ -294,14 +294,17 @@ test('format reference contains all supported export formats', async () => {
 });
 
 
-test('runtime source files contain no source comments or console output', async () => {
-  const files = await Promise.all([
-    read('app.js'), read('processor.js'), read('ffmpeg-worker.js'), read('media-input.js')
+test('project source files contain no comments or console output', async () => {
+  const [app, processor, worker, mediaInput, styles, html] = await Promise.all([
+    read('app.js'), read('processor.js'), read('ffmpeg-worker.js'),
+    read('media-input.js'), read('styles.css'), read('index.html')
   ]);
-  const source = files.join('\n');
+  const source = [app, processor, worker, mediaInput].join('\n');
   assert.doesNotMatch(source, /^\s*\/\//m);
   assert.doesNotMatch(source, /\/\*[\s\S]*?\*\//);
   assert.doesNotMatch(source, /\bconsole\s*\.\s*(log|info|warn|error|debug|trace)\s*\(/);
+  assert.doesNotMatch(styles, /\/\*[\s\S]*?\*\//);
+  assert.doesNotMatch(html, /<!--|-->/);
 });
 
 
