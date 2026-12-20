@@ -687,14 +687,46 @@ function finalLufsAndCeiling(signal, fs, targetLufs, targetDbfs) {
   return out;
 }
 
-function chooseRate(sourceRate, bandwidth, ext) {
-  if (ext === 'opus') return 48000;
-  if (ext === 'mp3') return sourceRate >= 48000 && bandwidth * 2.15 > 44100 ? 48000 : 44100;
-  if (sourceRate >= 88200 && bandwidth > 22500) return Math.min(sourceRate, 192000);
-  if (sourceRate === 48000 && bandwidth > 19500) return 48000;
-  if (sourceRate > 48000 && bandwidth <= 22500) return sourceRate % 48000 === 0 ? 48000 : 44100;
-  if (sourceRate === 44100 || sourceRate < 44100) return 44100;
-  return 44100;
+function nearestSupportedSampleRate(sourceRate, supportedRates) {
+  let nearest = supportedRates[0];
+  let nearestDistance = Math.abs(sourceRate - nearest);
+  for (let i = 1; i < supportedRates.length; i++) {
+    const candidate = supportedRates[i];
+    const distance = Math.abs(sourceRate - candidate);
+    if (distance < nearestDistance || (distance === nearestDistance && candidate > nearest)) {
+      nearest = candidate;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
+/**
+ * Preserve the decoded source rate unless the selected codec has a restricted
+ * set of encoder rates. WAV, FLAC and Vorbis keep the source rate unchanged.
+ */
+export function chooseOutputSampleRate(sourceRate, format) {
+  if (!Number.isFinite(sourceRate) || sourceRate < 8000 || sourceRate > 384000) {
+    throw new Error('A valid source sample rate is required.');
+  }
+
+  if (format === 'mp3') {
+    return nearestSupportedSampleRate(sourceRate, [
+      48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000
+    ]);
+  }
+  if (format === 'm4a') {
+    return nearestSupportedSampleRate(sourceRate, [
+      96000, 88200, 64000, 48000, 44100, 32000, 24000,
+      22050, 16000, 12000, 11025, 8000, 7350
+    ]);
+  }
+  if (format === 'opus') {
+    return nearestSupportedSampleRate(sourceRate, [48000, 24000, 16000, 12000, 8000]);
+  }
+  if (['ogg', 'wav', 'flac'].includes(format)) return sourceRate;
+
+  throw new Error('The selected export format has no sample-rate policy.');
 }
 
 function reportProgress(stage, percent, detail = '') {
@@ -733,14 +765,12 @@ export async function processAudio(input, sourceRate, settings) {
   input = null;
 
   const bandwidth = detectBandwidth(mono, sourceRate, settings.mobileMemoryMode ? 8 : 30);
-  const preferredRate = chooseRate(sourceRate, bandwidth, ext);
-  // iPad Safari has a tighter practical memory budget for large typed-array
-  // workloads. Avoid unnecessarily high-rate intermediate buffers there.
-  const mobileRateLimit = ext === 'opus' ? 48000 : 44100;
-  const effectiveRate = settings.mobileMemoryMode
-    ? Math.min(preferredRate, mobileRateLimit)
-    : preferredRate;
-  reportProgress('Preparing sample rate', 10, `${sourceRate.toLocaleString()} Hz source · ${effectiveRate.toLocaleString()} Hz processing`);
+  // Keep the source sample rate except where the selected encoder restricts it.
+  const effectiveRate = chooseOutputSampleRate(sourceRate, ext);
+  const rateDetail = effectiveRate === sourceRate
+    ? `Keeping source sample rate at ${sourceRate.toLocaleString()} Hz`
+    : `${ext.toUpperCase()} uses ${effectiveRate.toLocaleString()} Hz for this source; converting from ${sourceRate.toLocaleString()} Hz`;
+  reportProgress('Preparing sample rate', 10, rateDetail);
   await yieldControl();
   if (effectiveRate !== sourceRate) mono = resampleSinc(mono, sourceRate, effectiveRate);
   const fs = effectiveRate;
