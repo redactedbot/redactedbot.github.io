@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  measureLufs,
+  measureSampleStats,
+  maxAbs,
+  percentile,
+  rms,
+  processAudio
+} from '../processor.js';
+
+function sine(sampleRate, seconds, amplitude = 1, frequency = 997) {
+  const samples = new Float32Array(Math.floor(sampleRate * seconds));
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = amplitude * Math.sin(2 * Math.PI * frequency * i / sampleRate);
+  }
+  return samples;
+}
+
+test('ITU reference: a 0 dBFS 997 Hz sine reads approximately -3.01 LKFS', () => {
+  for (const sampleRate of [44100, 48000, 96000]) {
+    const reading = measureLufs(sine(sampleRate, 2), sampleRate);
+    assert.ok(Math.abs(reading - (-3.01)) < 0.06,
+      `${sampleRate} Hz reference sine read ${reading.toFixed(3)} LKFS`);
+  }
+});
+
+test('LUFS changes by approximately 6.0206 LU when signal amplitude doubles', () => {
+  const sampleRate = 48000;
+  const quiet = measureLufs(sine(sampleRate, 2, 0.25), sampleRate);
+  const loud = measureLufs(sine(sampleRate, 2, 0.5), sampleRate);
+  assert.ok(Math.abs((loud - quiet) - 6.0205999) < 0.03);
+});
+
+test('digital silence is below the absolute loudness gate', () => {
+  assert.equal(measureLufs(new Float32Array(48000), 48000), -70);
+});
+
+test('the relative gate largely ignores a long silent tail', () => {
+  const sampleRate = 48000;
+  const programme = sine(sampleRate, 5, 0.2);
+  const withSilence = new Float32Array(programme.length + sampleRate * 3);
+  withSilence.set(programme);
+  const original = measureLufs(programme, sampleRate);
+  const padded = measureLufs(withSilence, sampleRate);
+  assert.ok(Math.abs(original - padded) < 0.15,
+    `programme=${original.toFixed(3)} LKFS, padded=${padded.toFixed(3)} LKFS`);
+});
+
+test('sample statistics calculate sample peak, RMS, and crest factor independently', () => {
+  const stats = measureSampleStats(new Float32Array([1, -1, 0, 0]));
+  assert.ok(Math.abs(stats.measuredPeak) < 1e-10);
+  assert.ok(Math.abs(stats.measuredRms - (-3.0102999566)) < 0.0001);
+  assert.ok(Math.abs(stats.crestFactor - 3.0102999566) < 0.0001);
+  assert.equal(stats.dcOffsetDbfs, -120);
+});
+
+test('basic sample helpers return exact known results', () => {
+  assert.equal(maxAbs(new Float32Array([-0.25, 0.5, -0.75])), 0.75);
+  assert.ok(Math.abs(rms(new Float32Array([3, 4])) - Math.sqrt(12.5)) < 1e-6);
+  assert.equal(percentile(new Float32Array([5, 1, 3, 2, 4]), 0), 1);
+  assert.equal(percentile(new Float32Array([5, 1, 3, 2, 4]), 0.5), 3);
+  assert.equal(percentile(new Float32Array([5, 1, 3, 2, 4]), 1), 5);
+});
+
+test('positive dBFS peak ceilings are rejected before DSP begins', async () => {
+  await assert.rejects(
+    processAudio(new Float32Array([0.1]), 44100, {
+      format: 'wav', targetLufs: -14, targetDbfs: '0.1'
+    }),
+    /Peak ceiling must be between -30 and 0 dBFS/
+  );
+});
+
+test('non-finite decoded samples are rejected', async () => {
+  await assert.rejects(
+    processAudio(new Float32Array([0.1, Number.NaN]), 44100, {
+      format: 'wav', targetLufs: -14, targetDbfs: ''
+    }),
+    /invalid sample values/
+  );
+});
+
+test('digital silence is not reported as a successfully mastered signal', async () => {
+  await assert.rejects(
+    processAudio(new Float32Array(1024), 44100, {
+      format: 'wav', targetLufs: -14, targetDbfs: ''
+    }),
+    /digital silence/
+  );
+});
