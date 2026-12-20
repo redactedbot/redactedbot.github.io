@@ -130,3 +130,23 @@ test('digital silence is not reported as a successfully mastered signal', async 
     /digital silence/
   );
 });
+
+
+test('iPad memory mode avoids unnecessary high-rate DSP buffers', async () => {
+  const sampleRate = 96000;
+  const samples = new Float32Array(sampleRate * 2);
+  for (let i = 0; i < samples.length; i++) {
+    const time = i / sampleRate;
+    samples[i] = 0.22 * Math.sin(2 * Math.PI * 1000 * time)
+      + 0.08 * Math.sin(2 * Math.PI * 30000 * time);
+  }
+  const result = await processAudio(samples, sampleRate, {
+    format: 'wav',
+    targetLufs: -14,
+    targetDbfs: '',
+    mobileMemoryMode: true
+  });
+  assert.equal(result.sampleRate, 44100);
+  assert.equal(result.samples.length, 88200);
+  assert.ok(Number.isFinite(result.measuredLufs));
+});
