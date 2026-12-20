@@ -36,6 +36,8 @@ test('encoded exports are measured after decoding', async () => {
   assert.match(app, /Targets verified/);
   assert.match(app, /waitForMeasurement\(/);
   assert.match(app, /const captureSampleRate/);
+  assert.match(app, /Audio:\.\*\?\\\\b\\\\(\\\\d\{4,6\}\\\\)\\\\s\*Hz/);
+  assert.match(app, /return \{ \.\.\.metrics, sampleRate: decodedSampleRate, durationSeconds: samples\.length \/ decodedSampleRate/);
   assert.match(app, /sampleRate: decodedSampleRate/);
   assert.match(app, /durationSeconds: samples.length \/ decodedSampleRate/);
   assert.match(app, /finalMetrics.sampleRate.toLocaleString\(\)/);
