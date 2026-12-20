@@ -90,14 +90,14 @@
           <div class="setting-card">
             <label class="field-label" for="targetDbfs">Peak limit</label>
             <div class="number-wrap">
-              <input id="targetDbfs" type="number" placeholder="Automatic" min="-30" max="30" step="0.1" inputmode="decimal">
+              <input id="targetDbfs" type="number" placeholder="Automatic" min="-30" max="0" step="0.1" inputmode="decimal">
               <span>dBFS</span>
             </div>
             <div id="ceilingHelp" class="field-help">Leave blank to use the default behavior.</div>
           </div>
         </div>
 
-        <p class="processing-note"><span class="note-mark">✦</span> Adaptive processing is enabled. Audio is analyzed before cleanup, tonal adjustment and loudness matching.</p>
+        <p class="processing-note"><span class="note-mark">✦</span> Adaptive processing is enabled. The source is mixed to mono, analyzed, mastered, then checked again after export.</p>
 
         <button id="processButton" class="process-button" type="button" disabled>
           <span id="processButtonText">Choose a file to begin</span>
@@ -117,7 +117,7 @@
         <section id="resultPanel" class="result-panel" hidden aria-live="polite">
           <div class="result-heading">
             <div><div class="section-kicker">03 / COMPLETE</div><h2>Finished</h2></div>
-            <span class="complete-pill"><span></span> Ready</span>
+            <span id="resultStatus" class="complete-pill"><span></span><span id="resultStatusText">Targets verified</span></span>
           </div>
           <div class="result-stats">
             <div><span>Measured loudness</span><strong id="resultLufs">—</strong></div>
@@ -125,6 +125,7 @@
             <div><span>Sample rate</span><strong id="resultRate">—</strong></div>
             <div><span>Mix profile</span><strong id="resultProfile">—</strong></div>
           </div>
+          <p id="resultNote" class="result-note" aria-live="polite"></p>
           <audio id="resultAudio" controls preload="metadata"></audio>
           <div class="result-actions">
             <a id="downloadLink" class="download-button" href="#" download>
@@ -137,7 +138,7 @@
       </section>
 
       <div class="privacy-note"><span class="privacy-dot"></span> Your audio is processed locally. It is not uploaded to a server.</div>
-      <p class="fine-print">This browser version follows the original processing workflow, but its DSP and loudness readings may differ slightly from the desktop Python version. Long tracks may require more memory than some phones or tablets have available.</p>
+      <p class="fine-print">This version exports mono audio. Integrated loudness follows the mono K-weighting and two-stage gating method in ITU-R BS.1770-5; clips shorter than 400 ms use one partial measurement window. Peak readings are sample-peak measurements, not true-peak measurements. Long tracks may require more memory than some devices have available.</p>
     </main>
 
   </div>
