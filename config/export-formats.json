@@ -61,5 +61,14 @@
       "max": 256,
       "default": 128
     }
+  },
+  "sampleRatePolicy": {
+    "default": "preserve-source-rate",
+    "encoderExceptions": {
+      "mp3": "nearest-supported-rate",
+      "m4a": "nearest-supported-aac-rate",
+      "opus": "nearest-supported-opus-rate"
+    },
+    "reportedValue": "decoded-export-sample-rate"
   }
 }
