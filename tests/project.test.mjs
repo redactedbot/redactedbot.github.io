@@ -103,8 +103,8 @@ test('waveform retains full-precision peaks from the decoded exported file', asy
   assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
   assert.ok(app.includes('return rawPeaks;'));
   assert.ok(app.includes('maximumPeak > 0 ? peaks[i] / maximumPeak : 0'));
-  assert.doesNotMatch(app, /new Uint8Array\\(barCount\\)/);
-  assert.doesNotMatch(app, /Math\\.round\\(rawPeaks\\[bar\\] \\/ maximum \\* 255\\)/);
+  assert.equal(app.includes('new Uint8Array(barCount)'), false);
+  assert.equal(app.includes('Math.round(rawPeaks[bar] / maximum * 255)'), false);
 });
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
