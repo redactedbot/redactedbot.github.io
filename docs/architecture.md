@@ -9,6 +9,7 @@ The public GitHub Pages entry point remains `index.html`. It loads `styles.css` 
 - `app.js` owns audio/video file selection, UI state, FFmpeg WebAssembly communication, format selection, export, and post-encode verification.
 - `media-input.js` classifies supported audio and video files before they enter the FFmpeg pipeline.
 - `processor.js` runs the DSP pipeline in a Web Worker and measures decoded exports.
+- The result player draws a compact waveform from the decoded exported samples and highlights playback progress.
 - `ffmpeg-worker.js` hosts the FFmpeg WebAssembly core in a separate worker.
 - `styles.css` contains the responsive dark-crimson interface.
 - `assets/` stores brand graphics, interface icons, and the web app manifest.
