@@ -61,17 +61,19 @@ test('removed header and disclosures stay absent from the page', async () => {
   assert.doesNotMatch(css, /\.intro|\.processing-note|\.privacy-note|\.fine-print/);
 });
 
-test('page keeps the dark-crimson palette and includes an exported-audio waveform', async () => {
+test('page uses the rebuilt studio layout and includes a full-track export waveform', async () => {
   const [css, html, manifestText, app, processor] = await Promise.all([
     read('styles.css'), read('index.html'), read('assets/manifest.webmanifest'),
     read('app.js'), read('processor.js')
   ]);
   const metadata = JSON.parse(manifestText);
-  assert.equal(metadata.background_color, '#0a0407');
-  assert.equal(metadata.theme_color, '#0a0407');
-  assert.match(html, /name="theme-color" content="#0a0407"/);
-  assert.match(css, /--page: #090407/);
-  assert.match(css, /--accent: #d72e54/);
+  assert.equal(metadata.background_color, '#11110f');
+  assert.equal(metadata.theme_color, '#11110f');
+  assert.match(html, /name="theme-color" content="#11110f"/);
+  assert.match(css, /--page: #11110f/);
+  assert.match(css, /--accent: #d97760/);
+  assert.match(html, /class="workspace-copy"/);
+  assert.match(html, /class="waveform-heading"/);
   assert.match(html, /id="waveformCanvas" class="waveform-canvas"/);
   assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js'"));
   assert.match(app, /const waveformPeaks = createWaveformPeaks\(samples, WAVEFORM_MAX_BARS\)/);
@@ -110,6 +112,8 @@ test('waveform is derived from decoded export samples and drawn at physical-pixe
   const waveform = await read('waveform.js');
   assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js'"));
   assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples, WAVEFORM_MAX_BARS)'));
+  assert.ok(app.includes('Math.ceil((x + 1) * peakCount / pixelWidth)'));
+  assert.ok(app.includes('els.progressDetail.hidden = detail.length === 0'));
   assert.ok(app.includes('const pixelWidth = Math.max(1, Math.round(bounds.width * scale))'));
   assert.ok(app.includes('const firstPeak = Math.floor(x * peakCount / pixelWidth)'));
   assert.ok(app.includes('context.fillRect(x, top, 1, Math.max(1, bottom - top))'));
@@ -121,7 +125,7 @@ test('waveform is derived from decoded export samples and drawn at physical-pixe
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
   const css = await read('styles.css');
-  assert.match(css, /width: min\(calc\(100% - 32px\), 1120px\)/);
+  assert.match(css, /width: min\(calc\(100% - 36px\), 920px\)/);
   assert.match(css, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(css, /@media \(max-width: 900px\)/);
   assert.match(css, /@media \(max-width: 560px\)/);
@@ -197,12 +201,13 @@ test('automatic tonal EQ is applied and shown in the export results', async () =
   assert.match(architecture, /cannot identify or independently equalize vocal and instrumental stems/);
 });
 
-test('downloaded audio keeps the original filename without a mastered suffix', async () => {
-  const app = await read('app.js');
-  assert.ok(app.includes('const downloadName = `'));
-  assert.ok(app.includes("${originalStem}${filesToProcess.length > 1 ? '-combined' : ''}.${settings.format}`;"));
-  assert.match(app, /const originalStem = \(filesToProcess\[0\]\.name\.replace/);
-  assert.doesNotMatch(app, /originalStem\}_mastered/);
+test('every export downloads with the Audio filename and completion has no detail footer', async () => {
+  const [app, html] = await Promise.all([read('app.js'), read('index.html')]);
+  assert.match(app, /const downloadName = `Audio\.\$\{settings\.format\}`/);
+  assert.match(app, /setProgress\(fullyVerified \? 'Finished' : 'Exported — review levels', 100\)/);
+  assert.doesNotMatch(app, /completionDetail|outputSize/);
+  assert.doesNotMatch(html, /id="resultNote"/);
+  assert.match(html, /aria-label="Full waveform of the exported audio, fitted to the available width"/);
 });
 test('application DOM lookups are backed by HTML IDs', async () => {
   const [html, app] = await Promise.all([read('index.html'), read('app.js')]);
