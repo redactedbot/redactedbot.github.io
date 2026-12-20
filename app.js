@@ -19,6 +19,11 @@ let ffmpegPromise = null;
 let ffmpegCoreBlobURLs = [];
 let currentOutputUrl = null;
 let currentWaveformPeaks = null;
+let previewAudioContext = null;
+let previewSourceNode = null;
+let previewGainNode = null;
+let previewAudioGraphAttempted = false;
+let previousPreviewVolume = 1;
 let activeWorker = null;
 let activeLogHandler = null;
 let activeProgressHandler = null;
@@ -113,34 +118,87 @@ function syncPlayerUI() {
   const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
   const fraction = duration > 0 ? Math.min(1, current / duration) : 0;
 
+  const previewVolume = previewGainNode ? previewGainNode.gain.value : audio.volume;
+  const previewMuted = previewGainNode ? previewVolume <= 0 : audio.muted || previewVolume <= 0;
+  const canSetPreviewVolume = !IS_IOS_DEVICE || Boolean(previewGainNode);
+
   els.playerPlay.disabled = !hasSource;
   els.playerSeek.disabled = !hasSource || duration <= 0;
-  els.playerMute.disabled = !hasSource || IS_IOS_DEVICE;
-  els.playerVolume.disabled = !hasSource || IS_IOS_DEVICE;
-  els.playerVolumeHint.textContent = IS_IOS_DEVICE ? 'Use device volume buttons' : 'Volume';
+  els.playerMute.disabled = !hasSource || !canSetPreviewVolume;
+  els.playerVolume.disabled = !hasSource || !canSetPreviewVolume;
+  els.playerVolumeHint.textContent = canSetPreviewVolume ? 'Volume' : 'Use device volume buttons';
   els.playerPlayIcon.textContent = audio.paused ? '▶' : 'Ⅱ';
   els.playerPlayText.textContent = audio.paused ? 'Play' : 'Pause';
   els.playerPlay.setAttribute('aria-label', audio.paused ? 'Play audio' : 'Pause audio');
   els.playerCurrent.textContent = formatDuration(current);
   els.playerDuration.textContent = formatDuration(duration);
   els.playerSeek.value = String(Math.round(fraction * 1000));
-  els.playerVolume.value = String(audio.muted ? 0 : audio.volume);
-  els.playerMute.textContent = audio.muted || audio.volume === 0 ? 'Unmute' : 'Mute';
-  els.playerMute.setAttribute('aria-label', audio.muted || audio.volume === 0 ? 'Unmute audio' : 'Mute audio');
+  els.playerVolume.value = String(previewMuted ? 0 : previewVolume);
+  els.playerMute.textContent = previewMuted ? 'Unmute' : 'Mute';
+  els.playerMute.setAttribute('aria-label', previewMuted ? 'Unmute audio' : 'Mute audio');
   els.playerSeek.style.setProperty('--player-progress', `${fraction * 100}%`);
   drawWaveform();
 }
 
+function ensurePreviewAudioGraph() {
+  if (previewGainNode) return true;
+  if (previewAudioGraphAttempted) return false;
+  previewAudioGraphAttempted = true;
+
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (typeof AudioContextClass !== 'function') return false;
+
+  let context = null;
+  try {
+    context = new AudioContextClass();
+    const source = context.createMediaElementSource(els.resultAudio);
+    const gain = context.createGain();
+    gain.gain.value = 1;
+    source.connect(gain);
+    gain.connect(context.destination);
+    previewAudioContext = context;
+    previewSourceNode = source;
+    previewGainNode = gain;
+    return true;
+  } catch {
+    if (context && context.state !== 'closed') {
+      try { context.close(); } catch {}
+    }
+    return false;
+  }
+}
+
+function setPreviewVolume(value) {
+  const safeVolume = Math.max(0, Math.min(1, Number(value)));
+  if (previewGainNode) {
+    previewGainNode.gain.value = safeVolume;
+  } else if (!IS_IOS_DEVICE) {
+    els.resultAudio.volume = safeVolume;
+    els.resultAudio.muted = safeVolume === 0;
+  }
+  if (safeVolume > 0) previousPreviewVolume = safeVolume;
+  syncPlayerUI();
+}
+
+function stopPreviewPlayback() {
+  if (!els.resultAudio.paused) els.resultAudio.pause();
+}
+
 async function togglePlayback() {
-  if (!els.resultAudio.src) return;
-  if (els.resultAudio.paused) {
+  const audio = els.resultAudio;
+  if (!audio.src) return;
+  if (audio.paused) {
     try {
-      await els.resultAudio.play();
-    } catch (error) {
+      ensurePreviewAudioGraph();
+      if (previewAudioContext && previewAudioContext.state === 'suspended') {
+        await previewAudioContext.resume();
+      }
+      await audio.play();
+    } catch {
       els.playerPlayText.textContent = 'Tap to play';
     }
   } else {
-    els.resultAudio.pause();
+    audio.pause();
   }
   syncPlayerUI();
 }
@@ -173,6 +231,7 @@ function updateFile(file) {
     setError('Choose a supported audio or video file. Audio: MP3, WAV, FLAC, OGG, OGA, M4A, AAC, WMA, Opus, AIF or AIFF. Video: MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, MPE, TS, MTS, M2TS, 3GP, 3G2 or OGV.');
     return;
   }
+  stopPreviewPlayback();
   if (currentOutputUrl) {
     URL.revokeObjectURL(currentOutputUrl);
     currentOutputUrl = null;
@@ -194,6 +253,7 @@ function updateFile(file) {
 
 function resetFileSelection() {
   if (busy) return;
+  stopPreviewPlayback();
   selectedFile = null;
   currentWaveformPeaks = null;
   els.fileInput.value = '';
@@ -714,9 +774,18 @@ els.dropZone.addEventListener('drop', (event) => {
 });
 els.removeFile.addEventListener('click', resetFileSelection);
 els.processAnother.addEventListener('click', resetFileSelection);
-els.format.addEventListener('change', updateQualityUI);
-els.mp3Mode.addEventListener('change', updateQualityUI);
+els.format.addEventListener('change', () => {
+  stopPreviewPlayback();
+  updateQualityUI();
+});
+els.mp3Mode.addEventListener('change', () => {
+  stopPreviewPlayback();
+  updateQualityUI();
+});
+els.targetLufs.addEventListener('input', stopPreviewPlayback);
+els.targetDbfs.addEventListener('input', stopPreviewPlayback);
 els.quality.addEventListener('input', () => {
+  stopPreviewPlayback();
   const format = els.format.value, value = Number(els.quality.value);
   els.qualityValue.textContent = format === 'ogg' ? `Q${value}` : format === 'flac' ? `L${value}` : format === 'mp3' ? `V${value}` : `${value}k`;
 });
@@ -735,20 +804,12 @@ els.playerSeek.addEventListener('change', () => {
   }
 });
 els.playerMute.addEventListener('click', () => {
-  const audio = els.resultAudio;
-  if (audio.muted || audio.volume === 0) {
-    audio.muted = false;
-    if (audio.volume === 0) audio.volume = 0.7;
-  } else {
-    audio.muted = true;
-  }
-  syncPlayerUI();
+  const currentVolume = previewGainNode ? previewGainNode.gain.value : els.resultAudio.volume;
+  const isMuted = previewGainNode ? currentVolume <= 0 : els.resultAudio.muted || currentVolume <= 0;
+  setPreviewVolume(isMuted ? previousPreviewVolume : 0);
 });
 els.playerVolume.addEventListener('input', () => {
-  const volume = Math.max(0, Math.min(1, Number(els.playerVolume.value)));
-  els.resultAudio.volume = volume;
-  els.resultAudio.muted = volume === 0;
-  syncPlayerUI();
+  setPreviewVolume(els.playerVolume.value);
 });
 for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'volumechange', 'emptied']) {
   els.resultAudio.addEventListener(eventName, syncPlayerUI);
@@ -760,7 +821,11 @@ window.addEventListener('orientationchange', drawWaveform);
 updateQualityUI();
 syncPlayerUI();
 
-window.addEventListener('pagehide', () => {
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
+  if (previewAudioContext && previewAudioContext.state !== 'closed') {
+    try { previewAudioContext.close(); } catch {}
+  }
   if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
   if (activeWorker) activeWorker.terminate();
   if (ffmpeg) {

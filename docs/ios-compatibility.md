@@ -13,3 +13,7 @@ The mobile path reduces peak memory use in several ways while preserving the sou
 - iOS WebKit uses opaque crimson surfaces instead of multiple backdrop-filter compositing layers.
 
 These adjustments are intended to make processing more reliable on iPads without imposing a blanket 44.1 kHz processing rate. They cannot make unlimited-length audio safe on every model: available memory also depends on other open apps, browser tabs, source duration, source sample rate, and available system memory. An especially long file may still exceed the device's available working memory.
+
+## Preview volume on Apple devices
+
+The exported file is not altered for Apple playback. When the user starts the in-page preview, the player uses a Web Audio gain node when the browser supports it, so the app's volume and mute controls can work on iOS Safari, where the media element volume property is not reliably settable. The initial gain is unity, so this does not intentionally change the export's loudness. The device's physical volume, connected output, and system audio settings still control the final sound.

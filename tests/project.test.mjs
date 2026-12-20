@@ -135,6 +135,14 @@ test('custom audio player controls are connected to the audio element', async ()
   assert.match(app, /for \(const eventName of \['loadedmetadata', 'durationchange', 'timeupdate'/);
   assert.match(app, /els\.playerSeek\.addEventListener\('change'/);
   assert.match(app, /els\.playerVolume\.addEventListener\('input'/);
+  assert.match(app, /function ensurePreviewAudioGraph\(\)/);
+  assert.match(app, /createMediaElementSource\(els\.resultAudio\)/);
+  assert.match(app, /createGain\(\)/);
+  assert.match(app, /previewAudioContext\.resume\(\)/);
+  assert.match(app, /function stopPreviewPlayback\(\)/);
+  assert.match(app, /els\.targetLufs\.addEventListener\('input', stopPreviewPlayback\)/);
+  assert.match(app, /els\.targetDbfs\.addEventListener\('input', stopPreviewPlayback\)/);
+  assert.match(app, /els\.format\.addEventListener\('change', \(\) => \{/);
   assert.match(app, /IS_IOS_DEVICE \? 'Use device volume buttons'/);
   assert.match(css, /\.audio-player/);
   assert.match(css, /\.player-seek/);

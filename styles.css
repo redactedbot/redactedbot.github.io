@@ -762,8 +762,6 @@ audio {
 }
 
 @supports (-webkit-touch-callout: none) {
-  .player-mute,
-  .player-volume-range { display: none; }
   .player-volume { justify-content: flex-start; min-height: 18px; padding-top: 9px; }
   .player-volume-label { color: var(--subtle); }
 }
