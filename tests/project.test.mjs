@@ -19,6 +19,22 @@ test('index links to the correct runtime and brand assets', async () => {
   }
 });
 
+test('audio and video uploads are accepted and video uses its first audio stream', async () => {
+  const [html, app, helper] = await Promise.all([
+    read('index.html'), read('app.js'), read('media-input.js')
+  ]);
+  assert.match(html, /accept="audio\/\*,video\/\*/);
+  assert.match(html, /Choose an audio or video file/);
+  assert.match(html, /Video audio is extracted automatically/);
+  assert.match(app, /getMediaInputKind, isSupportedMediaFile/);
+  assert.match(app, /-map', '0:a:0'/);
+  assert.match(app, /'-vn'/);
+  assert.match(app, /Extracting audio from video/);
+  assert.match(app, /No audio track was found in this video/);
+  assert.match(helper, /VIDEO_EXTENSIONS/);
+  assert.match(helper, /export function getMediaInputKind/);
+});
+
 test('removed header and disclosures stay absent from the page', async () => {
   const html = await read('index.html');
   const css = await read('styles.css');
