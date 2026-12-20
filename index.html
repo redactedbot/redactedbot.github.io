@@ -16,16 +16,16 @@
 
     <main>
       <section class="workspace" aria-label="Audio processing">
-        <div class="section-heading"><h2>Audio file</h2></div>
+        <div class="section-heading"><h2>Audio or video file</h2></div>
 
-        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Choose or drop an audio file">
-          <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus" hidden>
+        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Choose or drop an audio or video file">
+          <input id="fileInput" type="file" accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpeg,.mpg,.mpe,.3gp,.3g2,.ts,.mts,.m2ts,.ogv" hidden>
           <div class="upload-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
-          <div class="drop-title">Choose an audio file</div>
-          <div class="drop-subtitle">or drag and drop it here</div>
-          <div class="format-hint">MP3 · WAV · FLAC · OGG · M4A · AAC · WMA · OPUS</div>
+          <div class="drop-title">Choose an audio or video file</div>
+          <div class="drop-subtitle">or drag and drop it here · Video audio is extracted automatically</div>
+          <div class="format-hint">Audio: MP3 · WAV · FLAC · OGG · M4A · AAC · WMA · OPUS<br>Video: MP4 · MOV · MKV · WEBM · AVI · M4V</div>
         </div>
 
         <div id="selectedFile" class="selected-file" hidden>
