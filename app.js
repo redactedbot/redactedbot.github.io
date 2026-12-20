@@ -284,7 +284,7 @@ async function measureEncodedOutput(engine, outputName) {
   const decodedName = 'level-check.f32';
   let decodedSampleRate = null;
   const captureSampleRate = ({ message }) => {
-    const match = String(message || '').match(/Audio:.*?\\b(\\d{4,6})\\s*Hz\\b/i);
+    const match = String(message || '').match(/Audio:.*?\b(\d{4,6})\s*Hz\b/i);
     if (match) {
       const rate = Number(match[1]);
       if (rate >= 8000 && rate <= 384000) decodedSampleRate = rate;
