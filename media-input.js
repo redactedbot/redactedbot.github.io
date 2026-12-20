@@ -12,10 +12,10 @@ function extensionOf(name) {
   return match ? match[1].toLowerCase() : '';
 }
 
-/**
- * Classify local media input using MIME metadata first-class and common
- * container extensions as a fallback for browsers that return empty MIME.
- */
+
+
+
+
 export function getMediaInputKind(file) {
   if (!file || typeof file !== 'object') return null;
   const type = String(file.type || '').toLowerCase();
