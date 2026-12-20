@@ -1,5 +1,3 @@
-import { drawWaveform } from './waveform.js';
-
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -10,7 +8,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), waveformCanvas: $('waveformCanvas'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -518,7 +516,6 @@ async function processSelectedFile() {
     els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
     els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
-    drawWaveform(els.waveformCanvas, processed.waveformSummary, finalMetrics.durationSeconds);
     els.resultPanel.hidden = false;
 
     const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
@@ -586,7 +583,6 @@ els.quality.addEventListener('input', () => {
 els.processButton.addEventListener('click', processSelectedFile);
 
 updateQualityUI();
-els.waveformCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 window.addEventListener('pagehide', () => {
   if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
