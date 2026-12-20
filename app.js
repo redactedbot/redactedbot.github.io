@@ -1,5 +1,5 @@
 import { getMediaInputKind, isSupportedMediaFile } from './media-input.js';
-import { createWaveformPeaks, createWaveformPeaksFromChannels } from './waveform.js';
+import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js';
 import { trimBoundarySilence } from './silence.js';
 
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
@@ -22,10 +22,13 @@ let ffmpegPromise = null;
 let ffmpegCoreBlobURLs = [];
 let currentOutputUrl = null;
 let currentWaveformPeaks = null;
+let currentWaveformDuration = null;
 let activeWorker = null;
 let activeLogHandler = null;
 let activeProgressHandler = null;
 let busy = false;
+const qualitySelections = new Map();
+let qualityUIFormat = null;
 
 
 function humanBytes(bytes) {
@@ -73,7 +76,9 @@ function drawWaveform() {
   const audio = els.resultAudio;
   const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
-  const playedUntil = duration > 0 ? Math.min(1, current / duration) * pixelWidth : 0;
+  const waveformDuration = Number.isFinite(currentWaveformDuration) && currentWaveformDuration > 0
+    ? currentWaveformDuration : duration;
+  const playedUntil = waveformDuration > 0 ? Math.min(1, current / waveformDuration) * pixelWidth : 0;
   const peakCount = Math.floor(waveform.length / 2);
   const center = pixelHeight / 2;
   const halfHeight = pixelHeight * 0.48;
@@ -432,6 +437,7 @@ function removeSelectedFile(index) {
   clearError(); stopPreviewPlayback();
   els.resultPanel.hidden = true; els.progressPanel.hidden = true;
   currentWaveformPeaks = null;
+  currentWaveformDuration = null;
 }
 
 function updateFile(file) {
@@ -447,14 +453,15 @@ function updateFile(file) {
   if (currentOutputUrl) { URL.revokeObjectURL(currentOutputUrl); currentOutputUrl = null; }
   els.resultAudio.removeAttribute('src'); els.resultAudio.load();
   els.downloadLink.removeAttribute('href');
-  currentWaveformPeaks = null; els.resultPanel.hidden = true; els.progressPanel.hidden = true;
+  currentWaveformPeaks = null; currentWaveformDuration = null;
+  els.resultPanel.hidden = true; els.progressPanel.hidden = true;
   renderSelectedFiles();
 }
 
 function resetFileSelection() {
   if (busy) return;
   stopPreviewPlayback();
-  selectedFiles = []; selectedFile = null; currentWaveformPeaks = null;
+  selectedFiles = []; selectedFile = null; currentWaveformPeaks = null; currentWaveformDuration = null;
   queueWaveformCache.clear();
   els.fileInput.value = '';
   renderSelectedFiles();
@@ -475,6 +482,13 @@ function updateQualityUI() {
     opus: { min: 32, max: 256, step: 8, value: 128, label: 'Opus bitrate', description: 'Lossy · Opus bitrate 32 to 256 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' }
   };
   const config = configs[format];
+  if (!config) return;
+
+  if (qualityUIFormat) {
+    const previousValue = Number(els.quality.value);
+    if (Number.isFinite(previousValue)) qualitySelections.set(qualityUIFormat, previousValue);
+  }
+
   els.formatDescription.textContent = config.description;
   els.qualityCard.classList.toggle('disabled', Boolean(config.fixed));
   els.qualityControl.hidden = Boolean(config.fixed) || format === 'mp3' && els.mp3Mode.value === '320';
@@ -485,13 +499,22 @@ function updateQualityUI() {
     els.quality.min = 0; els.quality.max = 0; els.quality.step = 1; els.quality.value = 0;
     els.qualityValue.textContent = '—';
   } else {
-    els.quality.min = String(config.min); els.quality.max = String(config.max); els.quality.step = String(config.step);
-    els.quality.value = String(config.value);
-    els.qualityValue.textContent = format === 'ogg' ? `Q${config.value}` : format === 'flac' ? `L${config.value}` : format === 'mp3' ? `V${config.value}` : `${config.value}k`;
+    const savedValue = qualitySelections.get(format);
+    const validSavedValue = Number.isInteger(savedValue)
+      && savedValue >= config.min
+      && savedValue <= config.max
+      && (savedValue - config.min) % config.step === 0;
+    const selectedValue = validSavedValue ? savedValue : config.value;
+    els.quality.min = String(config.min);
+    els.quality.max = String(config.max);
+    els.quality.step = String(config.step);
+    els.quality.value = String(selectedValue);
+    qualitySelections.set(format, selectedValue);
+    els.qualityValue.textContent = format === 'ogg' ? 'Q' + selectedValue : format === 'flac' ? 'L' + selectedValue : format === 'mp3' ? 'V' + selectedValue : selectedValue + 'k';
   }
+  qualityUIFormat = format;
   updateCeilingHelp();
 }
-
 function updateCeilingHelp() {
   const format = els.format.value;
   if (['ogg', 'wav', 'opus'].includes(format)) {
@@ -696,7 +719,7 @@ async function measureEncodedOutput(engine, outputName) {
     decodedBytes = null;
     try { await engine.deleteFile(decodedName); } catch {}
     const sampleCount = samples.length;
-    const waveformPeaks = createWaveformPeaks(samples);
+    const waveformPeaks = createWaveformPeaks(samples, WAVEFORM_MAX_BARS);
     const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     try {
       const metrics = await waitForMeasurement(measurementWorker, samples, decodedSampleRate);
@@ -776,6 +799,7 @@ async function processSelectedFile() {
   busy = true;
   els.resultPanel.hidden = true;
   currentWaveformPeaks = null;
+  currentWaveformDuration = null;
   els.resultAudio.pause();
   els.resultAudio.removeAttribute('src');
   els.resultAudio.load();
@@ -937,6 +961,7 @@ async function processSelectedFile() {
       .join(' | ');
     els.resultPanel.hidden = false;
     currentWaveformPeaks = finalMetrics.waveformPeaks;
+    currentWaveformDuration = finalMetrics.durationSeconds;
     syncPlayerUI();
 
     const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
@@ -1014,6 +1039,7 @@ els.targetDbfs.addEventListener('input', stopPreviewPlayback);
 els.quality.addEventListener('input', () => {
   stopPreviewPlayback();
   const format = els.format.value, value = Number(els.quality.value);
+  qualitySelections.set(format, value);
   els.qualityValue.textContent = format === 'ogg' ? `Q${value}` : format === 'flac' ? `L${value}` : format === 'mp3' ? `V${value}` : `${value}k`;
 });
 els.playerPlay.addEventListener('click', togglePlayback);
