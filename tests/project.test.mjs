@@ -84,8 +84,11 @@ test('processing locks every editing and playback control until processing ends'
   const app = await read('app.js');
   for (const snippet of [
     'function setProcessingLock(locked)',
-    "workspace?.querySelectorAll('button, input, select, textarea')",
-    "control.disabled = locked || control.dataset.lockedDisabled === 'true'",
+    "document.querySelectorAll('button, input, select, textarea')",
+    "workspace.inert = locked",
+    "document.querySelectorAll('input[type=\"range\"]')",
+    "event.target?.matches?.('input[type=range]')",
+    "event.stopImmediatePropagation()",
     "els.dropZone.setAttribute('aria-disabled', String(locked))",
     "els.downloadLink.setAttribute('aria-disabled', String(locked))",
     "els.resultAudio.removeAttribute('src')",
