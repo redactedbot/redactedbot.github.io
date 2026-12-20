@@ -9,7 +9,7 @@ const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
 const $ = (id) => document.getElementById(id);
 const els = {
   fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), selectedFilesList: $('selectedFilesList'), addMoreFiles: $('addMoreFiles'), removeFile: $('removeFile'),
-  format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
+  format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityLabel: $('qualityLabel'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
   errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
@@ -472,13 +472,20 @@ function resetFileSelection() {
   els.downloadLink.removeAttribute('href');
 }
 
+function qualityDisplayValue(format, value) {
+  if (format === 'ogg') return `Q${value}`;
+  if (format === 'flac' || format === 'roblox-flac') return `L${value}`;
+  if (format === 'mp3') return `V${value}`;
+  return `${value}k`;
+}
+
 function updateQualityUI() {
   const format = els.format.value;
   const configs = {
     ogg: { min: 0, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale 0 to 10 · Default Q6', help: 'Q0 is the lowest quality; Q10 is the highest quality.' },
     wav: { fixed: true, description: 'Lossless · 32-bit floating-point PCM', help: 'WAV exports full-precision floating-point audio. There is no quality slider.' },
     flac: { min: 0, max: 12, step: 1, value: 5, label: 'Compression level', description: 'Lossless · 24-bit audio · Compression 0 to 12', help: 'Higher levels make smaller files and take longer to encode; audio quality is unchanged.' },
-    'roblox-flac': { fixed: true, description: 'Roblox upload · lossless FLAC · 24-bit · mono · 48 kHz', help: 'Maximum lossless FLAC compression at Roblox’s 48 kHz upload limit. Roblox still encodes the audio, but this avoids lossy pre-compression.' },
+    'roblox-flac': { min: 0, max: 12, step: 1, value: 12, label: 'FLAC compression', description: 'Roblox upload · lossless FLAC · 24-bit · mono · 48 kHz', help: 'Choose FLAC compression from 0 to 12. Higher levels can reduce file size but take longer to encode; every level preserves the same audio quality and loudness.' },
     mp3: { min: 0, max: 9, step: 1, value: 2, label: 'MP3 VBR quality', description: 'Lossy · VBR quality 0 to 9, or 320 kbps CBR', help: 'VBR 0 is highest quality; VBR 9 prioritizes smaller files. CBR can be set to 320 kbps.' },
     m4a: { min: 64, max: 320, step: 16, value: 192, label: 'AAC bitrate', description: 'Lossy · AAC bitrate 64 to 320 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' },
     opus: { min: 32, max: 256, step: 8, value: 128, label: 'Opus bitrate', description: 'Lossy · Opus bitrate 32 to 256 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' }
@@ -492,6 +499,7 @@ function updateQualityUI() {
   }
 
   els.formatDescription.textContent = config.description;
+  els.qualityLabel.textContent = config.label || 'Quality';
   els.qualityCard.classList.toggle('disabled', Boolean(config.fixed));
   els.qualityControl.hidden = Boolean(config.fixed) || format === 'mp3' && els.mp3Mode.value === '320';
   els.mp3ModeWrap.hidden = format !== 'mp3';
@@ -512,7 +520,7 @@ function updateQualityUI() {
     els.quality.step = String(config.step);
     els.quality.value = String(selectedValue);
     qualitySelections.set(format, selectedValue);
-    els.qualityValue.textContent = format === 'ogg' ? 'Q' + selectedValue : format === 'flac' ? 'L' + selectedValue : format === 'mp3' ? 'V' + selectedValue : selectedValue + 'k';
+    els.qualityValue.textContent = qualityDisplayValue(format, selectedValue);
   }
   qualityUIFormat = format;
   updateCeilingHelp();
@@ -533,7 +541,7 @@ function getSettings() {
   if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
 
   const qualityRanges = {
-    ogg: [0, 10], wav: [0, 0], flac: [0, 12], 'roblox-flac': [0, 0],
+    ogg: [0, 10], wav: [0, 0], flac: [0, 12], 'roblox-flac': [0, 12],
     mp3: [0, els.mp3Mode.value === '320' ? 320 : 9],
     m4a: [64, 320], opus: [32, 256]
   };
@@ -761,7 +769,7 @@ function outputConfig(settings, sampleRate) {
   args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
   if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
   else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
-  else if (format === 'flac' || format === 'roblox-flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(format === 'roblox-flac' ? 12 : Math.round(quality)));
+  else if (format === 'flac' || format === 'roblox-flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(Math.round(quality)));
   else if (format === 'mp3') {
     args.push('-c:a', 'libmp3lame');
     if (quality > 10) args.push('-b:a', `${Math.round(quality)}k`);
@@ -1034,7 +1042,7 @@ els.quality.addEventListener('input', () => {
   stopPreviewPlayback();
   const format = els.format.value, value = Number(els.quality.value);
   qualitySelections.set(format, value);
-  els.qualityValue.textContent = format === 'ogg' ? `Q${value}` : format === 'flac' ? `L${value}` : format === 'mp3' ? `V${value}` : `${value}k`;
+  els.qualityValue.textContent = qualityDisplayValue(format, value);
 });
 els.playerPlay.addEventListener('click', togglePlayback);
 els.resultAudio.addEventListener('play', () => {

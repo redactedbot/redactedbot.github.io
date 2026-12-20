@@ -262,6 +262,11 @@ test('quality selections survive the post-processing UI refresh and remain forma
   assert.match(app, /qualitySelections\.set\(format, value\)/);
   assert.match(app, /const savedValue = qualitySelections\.get\(format\)/);
   assert.match(app, /'roblox-flac': 1/);
+  assert.match(app, /'roblox-flac': \{ min: 0, max: 12, step: 1, value: 12, label: 'FLAC compression'/);
+  assert.match(app, /'roblox-flac': \[0, 12\]/);
+  assert.match(app, /format === 'flac' \|\| format === 'roblox-flac'.*String\(Math\.round\(quality\)\)/);
+  assert.match(app, /qualityDisplayValue\(format, value\)/);
+  assert.match(app, /els\.qualityLabel\.textContent = config\.label \|\| 'Quality'/);
   assert.doesNotMatch(app, /els\.quality\.value = String\(config\.value\)/);
 });
 
@@ -307,6 +312,7 @@ test('format reference contains all supported export formats', async () => {
   assert.equal(formats['roblox-flac'].sampleRateHz, 48000);
   assert.equal(formats['roblox-flac'].channels, 1);
   assert.equal(formats['roblox-flac'].compressionLevel, 12);
+  assert.deepEqual(formats['roblox-flac'].quality, { min: 0, max: 12, default: 12, step: 1, unit: 'FLAC compression level', affectsAudioQuality: false });
 });
 
 
