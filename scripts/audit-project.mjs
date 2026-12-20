@@ -58,7 +58,7 @@ for (const asset of ['styles.css', 'app.js', 'assets/brand/redacted-bot-mark.svg
 }
 
 const documentationIndex = await (await import('node:fs/promises')).readFile(new URL('docs/index.md', root), 'utf8');
-const documentationLinks = [...documentationIndex.matchAll(/\\]\(([^)]+\\.md)\\)/g)].map((match) => match[1]);
+const documentationLinks = [...documentationIndex.matchAll(/\]\(([^)]+\.md)\)/g)].map((match) => match[1]);
 for (const link of documentationLinks) {
   try {
     await access(new URL(link, new URL('docs/index.md', root)));
