@@ -140,15 +140,15 @@ function lowpassZero(data, freq, fs) { return zeroPhaseBiquad(data, biquadCoeffi
 function bandpassZero(data, low, high, fs) {
   return lowpassZero(highpassZero(data, low, fs), high, fs);
 }
-function highpassOne(data, freq, fs) { return onePassBiquad(data, biquadCoefficients('high', freq, fs)); }
+function highpassOne(data, freq, fs, q = Math.SQRT1_2) { return onePassBiquad(data, biquadCoefficients('high', freq, fs, q)); }
 function lowpassOne(data, freq, fs) { return onePassBiquad(data, biquadCoefficients('low', freq, fs)); }
 
-function shelf(data, freq, gainDb, fs, shelfType = 'low', q = Math.SQRT1_2) {
+function shelf(data, freq, gainDb, fs, shelfType = 'low') {
   if (gainDb === 0) return data;
   const A = 10 ** (gainDb / 40);
   const w0 = 2 * Math.PI * freq / fs;
   const cw = Math.cos(w0), sw = Math.sin(w0);
-  const alpha = sw / (2 * q);
+  const alpha = sw / Math.SQRT2;
   const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
   let b0, b1, b2, a0, a1, a2;
   if (shelfType === 'low') {
@@ -493,6 +493,53 @@ function limiterStage(signal, fs, pushDb, releaseMs = 60) {
  * 75% overlap, a -70 LKFS absolute gate, and a -10 LU relative gate.
  * For shorter clips, a single partial block is used as a practical fallback.
  */
+const BS1770_REFERENCE_RATE = 48000;
+// ITU-R BS.1770-5 Annex 1 K-weighting coefficients at 48 kHz.
+// The digital biquads are converted back through the bilinear transform and
+// re-designed at the actual rate, rather than reusing 48 kHz coefficients.
+const BS1770_PRE_FILTER = {
+  b: [1.53512485958697, -2.69169618940638, 1.19839281085285],
+  a: [1, -1.69065929318241, 0.73248077421585],
+};
+const BS1770_RLB_FILTER = {
+  b: [1, -2, 1],
+  a: [1, -1.99004745483398, 0.99007225036621],
+};
+
+function redesignBiquad(reference, sampleRate) {
+  const ratio = sampleRate / BS1770_REFERENCE_RATE;
+  const expand = ([p0, p1, p2]) => {
+    const c0 = p0 + p1 + p2;
+    const c1 = 2 * (p0 - p2);
+    const c2 = p0 - p1 + p2;
+    return [
+      c0 + c1 * ratio + c2 * ratio * ratio,
+      2 * c0 - 2 * c2 * ratio * ratio,
+      c0 - c1 * ratio + c2 * ratio * ratio,
+    ];
+  };
+  const b = expand(reference.b);
+  const a = expand(reference.a);
+  if (!Number.isFinite(a[0]) || Math.abs(a[0]) < 1e-20) {
+    throw new Error('The loudness meter could not design its weighting filters.');
+  }
+  return {
+    b0: b[0] / a[0], b1: b[1] / a[0], b2: b[2] / a[0],
+    a1: a[1] / a[0], a2: a[2] / a[0],
+  };
+}
+
+function kWeightMono(signal, sampleRate) {
+  const pre = onePassBiquad(signal, redesignBiquad(BS1770_PRE_FILTER, sampleRate));
+  return onePassBiquad(pre, redesignBiquad(BS1770_RLB_FILTER, sampleRate));
+}
+
+/**
+ * Integrated mono loudness meter following ITU-R BS.1770-5 Annex 1.
+ * Uses K-weighting, 400 ms blocks with 75% overlap, a -70 LKFS absolute
+ * gate, then a -10 LU relative gate. For clips shorter than 400 ms, a
+ * single partial block is used as a documented practical fallback.
+ */
 export function measureLufs(signal, fs) {
   if (!signal || !Number.isFinite(fs) || fs < 8000 || fs > 384000) {
     throw new Error('A valid audio signal and sample rate are required for loudness measurement.');
@@ -500,12 +547,7 @@ export function measureLufs(signal, fs) {
   const length = signal.length;
   if (!length) return -70;
 
-  // K-weighting: high-shelf pre-filter followed by the RLB high-pass filter.
-  // The parameters are the BS.1770 analog-prototype design values; the
-  // biquads are recalculated for the actual sample rate.
-  const shelfFiltered = shelf(signal, 1681.974450955533, 3.999843853973347, fs, 'high', 0.7071752369554196);
-  const weighted = highpassOne(shelfFiltered, 38.13547087602444, fs, 0.5003270373238773);
-
+  const weighted = kWeightMono(signal, fs);
   const standardBlock = Math.max(1, Math.round(fs * 0.4));
   const blockSize = Math.min(length, standardBlock);
   const hopSize = blockSize === standardBlock
@@ -513,8 +555,8 @@ export function measureLufs(signal, fs) {
     : blockSize;
   if (!blockSize) return -70;
 
-  // Rolling double-precision energy sum avoids repeatedly summing overlapping
-  // blocks and limits accumulated rounding error for long recordings.
+  // Rolling Float64 energy accumulation avoids repeatedly summing overlapping
+  // blocks and reduces numeric drift on long recordings.
   let rollingEnergy = 0;
   for (let i = 0; i < blockSize; i++) {
     const sample = weighted[i];
