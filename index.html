@@ -3,47 +3,64 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0407">
-  <meta name="description" content="Redacted Bot is a private, browser-based audio processor.">
-  <title>Redacted Bot</title>
+  <meta name="theme-color" content="#11110f">
+  <meta name="description" content="A private audio workspace for arranging, balancing and exporting audio.">
+  <title>Redacted Bot · Audio</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/redacted-bot-mark.svg">
   <link rel="manifest" href="assets/manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <div class="page-shell">
+  <main class="page-shell">
+    <section class="workspace" aria-label="Audio processing">
+      <div class="workspace-copy">
+        <p class="eyebrow">Audio workspace</p>
+        <p class="workspace-description">Arrange your tracks, choose an export format and make one finished file.</p>
+      </div>
 
-    <main>
-      <section class="workspace" aria-label="Audio processing">
-        <div class="section-heading"><h2>Audio or video file</h2></div>
+      <section class="source-section" aria-label="Source audio">
+        <div class="section-heading">
+          <span class="section-number">01</span>
+          <h2>Source files</h2>
+          <span class="section-caption">ADD & ARRANGE</span>
+        </div>
 
         <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Choose or drop multiple audio or video files">
           <input id="fileInput" type="file" multiple accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.oga,.m4a,.aac,.wma,.opus,.aif,.aiff,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpeg,.mpg,.mpe,.3gp,.3g2,.ts,.mts,.m2ts,.ogv" hidden>
           <div class="upload-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
-          <div class="drop-title">Choose audio or video files</div>
-          <div class="drop-subtitle">or drag and drop multiple files · Arrange their playback order below · Video audio is extracted automatically</div>
-          <div class="format-hint">Audio: MP3 · WAV · FLAC · OGG · OGA · M4A · AAC · WMA · OPUS · AIF · AIFF<br>Video: MP4 · M4V · MOV · MKV · WEBM · AVI · WMV · FLV · MPEG · MPG · TS · MTS · M2TS · 3GP · 3G2 · OGV</div>
+          <div class="drop-title">Choose an audio or video file</div>
+          <div class="drop-subtitle">or drop files here · You can add several and set their playback order</div>
+          <div class="format-hint">Video audio is extracted automatically · MP3, WAV, FLAC, OGG, M4A, AAC, OPUS, MP4, MOV and more</div>
         </div>
 
         <div id="selectedFile" class="selected-file selected-files" hidden>
           <div class="file-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l11-2v13M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Zm11-2c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l11-2v13M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Zm11-2c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
           <div class="file-details">
             <strong id="fileName">No files selected</strong>
             <span id="fileMeta">Add files and arrange their playback order.</span>
           </div>
-          <div class="queue-header-actions"><button id="addMoreFiles" class="secondary-button queue-add" type="button">Add more files</button><button id="removeFile" class="icon-button" type="button" aria-label="Remove all selected files" title="Remove all files">×</button></div>
+          <div class="queue-header-actions">
+            <button id="addMoreFiles" class="secondary-button queue-add" type="button">Add files</button>
+            <button id="removeFile" class="icon-button" type="button" aria-label="Remove all selected files" title="Remove all files">×</button>
+          </div>
           <ol id="selectedFilesList" class="selected-files-list" aria-label="Combined audio playback order"></ol>
         </div>
+      </section>
 
-        <div class="section-heading settings-heading"><h2>Export settings</h2></div>
+      <section class="settings-section" aria-label="Export settings">
+        <div class="section-heading">
+          <span class="section-number">02</span>
+          <h2>Export settings</h2>
+          <span class="section-caption">FORMAT & LEVEL</span>
+        </div>
         <div class="settings-grid">
           <div class="setting-card format-card">
-            <label class="field-label" for="format">Format</label>
+            <label class="field-label" for="format">File format</label>
             <div class="select-wrap">
               <select id="format">
                 <option value="ogg" selected>OGG Vorbis</option>
@@ -59,7 +76,7 @@
           </div>
 
           <div class="setting-card quality-card" id="qualityCard">
-            <label class="field-label" for="quality">Quality</label>
+            <label class="field-label" for="quality">Encoding quality</label>
             <div class="quality-control" id="qualityControl">
               <input id="quality" type="range" min="0" max="10" step="1" value="6">
               <output id="qualityValue" for="quality">Q6</output>
@@ -79,7 +96,7 @@
               <input id="targetLufs" type="number" value="5.0" min="-30" max="20" step="0.1" inputmode="decimal">
               <span>LUFS</span>
             </div>
-            <div class="field-help">Default: +5.0 LUFS · Range: −30 to +20</div>
+            <div class="field-help">Set the loudness level for the finished audio.</div>
           </div>
 
           <div class="setting-card">
@@ -88,70 +105,71 @@
               <input id="targetDbfs" type="number" placeholder="Automatic" min="-30" max="0" step="0.1" inputmode="decimal">
               <span>dBFS</span>
             </div>
-            <div id="ceilingHelp" class="field-help">Leave blank to use the default behavior.</div>
+            <div id="ceilingHelp" class="field-help">Leave blank to use the automatic limit for this format.</div>
           </div>
         </div>
-
         <button id="processButton" class="process-button" type="button" disabled>
           <span id="processButtonText">Choose an audio or video file to begin</span>
+          <span class="button-arrow" aria-hidden="true">→</span>
         </button>
 
         <div id="progressPanel" class="progress-panel" hidden aria-live="polite">
           <div class="progress-top"><strong id="progressStage">Preparing</strong><span id="progressPercent">0%</span></div>
           <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
-          <div id="progressDetail" class="progress-detail">Getting everything ready…</div>
+          <div id="progressDetail" class="progress-detail" hidden>Getting everything ready…</div>
         </div>
 
         <div id="errorPanel" class="error-panel" hidden role="alert">
           <span class="error-mark">!</span><span id="errorMessage"></span>
         </div>
-
-        <section id="resultPanel" class="result-panel" hidden aria-live="polite">
-          <div class="result-heading">
-            <div><h2>Finished</h2></div>
-            <span id="resultStatus" class="complete-pill"><span></span><span id="resultStatusText">Targets verified</span></span>
-          </div>
-          <div class="result-stats">
-            <div><span>Integrated loudness</span><strong id="resultLufs">—</strong></div>
-            <div><span>Sample peak</span><strong id="resultPeak">—</strong></div>
-            <div><span>RMS level</span><strong id="resultRms">—</strong></div>
-            <div><span>Crest factor</span><strong id="resultCrest">—</strong></div>
-            <div><span>DC offset</span><strong id="resultDc">—</strong></div>
-            <div><span>Sample rate</span><strong id="resultRate">—</strong></div>
-            <div><span>Duration</span><strong id="resultDuration">—</strong></div>
-            <div><span>Mix profile</span><strong id="resultProfile">—</strong></div>
-            <div><span>Automatic tonal EQ</span><strong id="resultTonalEq">—</strong></div>
-          </div>
-          <p id="resultNote" class="result-note" aria-live="polite"></p>
-          <div class="audio-player" aria-label="Audio player">
-            <canvas id="waveformCanvas" class="waveform-canvas" role="img" aria-label="Waveform of the exported audio"></canvas>
-            <div class="player-main">
-              <button id="playerPlay" class="player-play" type="button" aria-label="Play audio" aria-controls="resultAudio" disabled>
-                <span id="playerPlayIcon" aria-hidden="true">▶</span>
-                <span id="playerPlayText">Play</span>
-              </button>
-              <div class="player-timeline">
-                <div class="player-times">
-                  <span id="playerCurrent">0:00</span>
-                  <span id="playerDuration">0:00</span>
-                </div>
-                <input id="playerSeek" class="player-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek through audio" aria-controls="resultAudio" disabled>
-              </div>
-            </div>
-          </div>
-          <audio id="resultAudio" class="audio-engine" preload="metadata" aria-label="Audio output"></audio>
-          <div class="result-actions">
-            <a id="downloadLink" class="download-button" href="#" download>
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Download file
-            </a>
-            <button id="processAnother" class="secondary-button" type="button">Choose another file</button>
-          </div>
-        </section>
       </section>
 
-    </main>
-
-  </div>
+      <section id="resultPanel" class="result-panel" hidden aria-live="polite" aria-label="Finished audio">
+        <div class="result-heading">
+          <div>
+            <p class="eyebrow">Your export</p>
+            <h2>Finished audio</h2>
+          </div>
+          <span id="resultStatus" class="complete-pill"><span></span><span id="resultStatusText">Targets verified</span></span>
+        </div>
+        <div class="result-stats">
+          <div><span>Integrated loudness</span><strong id="resultLufs">—</strong></div>
+          <div><span>Sample peak</span><strong id="resultPeak">—</strong></div>
+          <div><span>RMS level</span><strong id="resultRms">—</strong></div>
+          <div><span>Crest factor</span><strong id="resultCrest">—</strong></div>
+          <div><span>DC offset</span><strong id="resultDc">—</strong></div>
+          <div><span>Sample rate</span><strong id="resultRate">—</strong></div>
+          <div><span>Duration</span><strong id="resultDuration">—</strong></div>
+          <div><span>Mix profile</span><strong id="resultProfile">—</strong></div>
+          <div><span>Automatic tonal EQ</span><strong id="resultTonalEq">—</strong></div>
+        </div>
+        <div class="audio-player" aria-label="Audio player">
+          <div class="waveform-heading"><span>Full track</span><span>Overview</span></div>
+          <canvas id="waveformCanvas" class="waveform-canvas" role="img" aria-label="Full waveform of the exported audio, fitted to the available width"></canvas>
+          <div class="player-main">
+            <button id="playerPlay" class="player-play" type="button" aria-label="Play audio" aria-controls="resultAudio" disabled>
+              <span id="playerPlayIcon" aria-hidden="true">▶</span>
+              <span id="playerPlayText">Play</span>
+            </button>
+            <div class="player-timeline">
+              <div class="player-times">
+                <span id="playerCurrent">0:00</span>
+                <span id="playerDuration">0:00</span>
+              </div>
+              <input id="playerSeek" class="player-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek through audio" aria-controls="resultAudio" disabled>
+            </div>
+          </div>
+        </div>
+        <audio id="resultAudio" class="audio-engine" preload="metadata" aria-label="Audio output"></audio>
+        <div class="result-actions">
+          <a id="downloadLink" class="download-button" href="#" download>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download audio
+          </a>
+          <button id="processAnother" class="secondary-button" type="button">Start another</button>
+        </div>
+      </section>
+    </section>
+  </main>
 </body>
 </html>
