@@ -1,11 +1,12 @@
 {
-  "name": "redacted-bot-pages",
+  "name": "redacted-bot",
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check app.js && node --check processor.js && node --check media-input.js && node --check ffmpeg-worker.js",
+    "check": "node --check app.js && node --check processor.js && node --check media-input.js && node --check ffmpeg-worker.js && node --check waveform.js",
     "test": "node --test",
     "audit": "node scripts/audit-project.mjs",
-    "verify": "npm run check && npm test && npm run audit"
+    "verify": "npm run check && npm test && npm run audit",
+    "build": "npm run verify"
   }
 }
