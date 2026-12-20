@@ -10,7 +10,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -18,6 +18,7 @@ let ffmpeg = null;
 let ffmpegPromise = null;
 let ffmpegCoreBlobURLs = [];
 let currentOutputUrl = null;
+let currentWaveformPeaks = null;
 let activeWorker = null;
 let activeLogHandler = null;
 let activeProgressHandler = null;
@@ -38,6 +39,71 @@ function formatDuration(seconds) {
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}` : `${minutes}:${String(secs).padStart(2, '0')}`;
+}
+
+function createWaveformPeaks(samples, maximumBars = 720) {
+  if (!(samples instanceof Float32Array) || !samples.length) return new Uint8Array(0);
+  const barCount = Math.min(maximumBars, samples.length);
+  const rawPeaks = new Float32Array(barCount);
+  let maximum = 0;
+  for (let bar = 0; bar < barCount; bar++) {
+    const start = Math.floor(bar * samples.length / barCount);
+    const end = Math.max(start + 1, Math.floor((bar + 1) * samples.length / barCount));
+    let peak = 0;
+    for (let i = start; i < end; i++) {
+      const value = Math.abs(samples[i]);
+      if (Number.isFinite(value) && value > peak) peak = value;
+    }
+    rawPeaks[bar] = peak;
+    if (peak > maximum) maximum = peak;
+  }
+  const peaks = new Uint8Array(barCount);
+  if (maximum === 0) return peaks;
+  for (let bar = 0; bar < barCount; bar++) {
+    peaks[bar] = Math.max(2, Math.round(rawPeaks[bar] / maximum * 255));
+  }
+  return peaks;
+}
+
+function drawWaveform() {
+  const canvas = els.waveformCanvas;
+  if (!canvas) return;
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelWidth = Math.max(1, Math.round(bounds.width * scale));
+  const pixelHeight = Math.max(1, Math.round(bounds.height * scale));
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  context.clearRect(0, 0, bounds.width, bounds.height);
+  context.fillStyle = '#0d0509';
+  context.fillRect(0, 0, bounds.width, bounds.height);
+
+  const peaks = currentWaveformPeaks;
+  if (!peaks || !peaks.length) {
+    context.fillStyle = '#593040';
+    context.fillRect(0, Math.floor(bounds.height / 2), bounds.width, 1);
+    return;
+  }
+
+  const audio = els.resultAudio;
+  const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+  const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
+  const playedUntil = duration > 0 ? Math.min(1, current / duration) * bounds.width : 0;
+  const step = bounds.width / peaks.length;
+  const barWidth = Math.max(1, step * 0.58);
+  for (let i = 0; i < peaks.length; i++) {
+    const x = i * step + (step - barWidth) / 2;
+    const amplitude = peaks[i] / 255;
+    const barHeight = Math.max(2, amplitude * bounds.height * 0.86);
+    context.fillStyle = x + barWidth / 2 <= playedUntil ? '#ec456a' : '#623044';
+    context.fillRect(x, (bounds.height - barHeight) / 2, barWidth, barHeight);
+  }
 }
 
 function syncPlayerUI() {
@@ -62,6 +128,7 @@ function syncPlayerUI() {
   els.playerMute.textContent = audio.muted || audio.volume === 0 ? 'Unmute' : 'Mute';
   els.playerMute.setAttribute('aria-label', audio.muted || audio.volume === 0 ? 'Unmute audio' : 'Mute audio');
   els.playerSeek.style.setProperty('--player-progress', `${fraction * 100}%`);
+  drawWaveform();
 }
 
 async function togglePlayback() {
@@ -103,7 +170,7 @@ function updateFile(file) {
   if (busy) return;
   const mediaKind = getMediaInputKind(file);
   if (!isSupportedMediaFile(file)) {
-    setError('Choose a supported audio or video file. Audio: MP3, WAV, FLAC, OGG, M4A, AAC, WMA or Opus. Video: MP4, MOV, MKV, WEBM, AVI or M4V.');
+    setError('Choose a supported audio or video file. Audio: MP3, WAV, FLAC, OGG, OGA, M4A, AAC, WMA, Opus, AIF or AIFF. Video: MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, MPE, TS, MTS, M2TS, 3GP, 3G2 or OGV.');
     return;
   }
   if (currentOutputUrl) {
@@ -114,6 +181,7 @@ function updateFile(file) {
   els.resultAudio.load();
   els.downloadLink.removeAttribute('href');
   selectedFile = file;
+  currentWaveformPeaks = null;
   els.fileName.textContent = file.name;
   els.fileMeta.textContent = `${humanBytes(file.size)} · ${file.type || (mediaKind === 'video' ? 'Video file' : 'Audio file')}${mediaKind === 'video' ? ' · Audio track will be extracted' : ''}`;
   els.selectedFile.hidden = false;
@@ -127,6 +195,7 @@ function updateFile(file) {
 function resetFileSelection() {
   if (busy) return;
   selectedFile = null;
+  currentWaveformPeaks = null;
   els.fileInput.value = '';
   els.selectedFile.hidden = true;
   els.dropZone.hidden = false;
@@ -376,6 +445,7 @@ async function measureEncodedOutput(engine, outputName) {
     decodedBytes = null;
     try { await engine.deleteFile(decodedName); } catch {}
     const sampleCount = samples.length;
+    const waveformPeaks = createWaveformPeaks(samples);
     const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     try {
       const metrics = await waitForMeasurement(measurementWorker, samples, decodedSampleRate);
@@ -384,6 +454,7 @@ async function measureEncodedOutput(engine, outputName) {
         sampleRate: decodedSampleRate,
         durationSeconds: sampleCount / decodedSampleRate,
         sampleCount,
+        waveformPeaks,
       };
     } finally {
       measurementWorker.terminate();
@@ -586,6 +657,8 @@ async function processSelectedFile() {
     els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
+    currentWaveformPeaks = finalMetrics.waveformPeaks;
+    syncPlayerUI();
 
     const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
     const loudnessMet = Math.abs(loudnessError) <= 0.05;
@@ -681,6 +754,8 @@ for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play
   els.resultAudio.addEventListener(eventName, syncPlayerUI);
 }
 els.processButton.addEventListener('click', processSelectedFile);
+window.addEventListener('resize', drawWaveform);
+window.addEventListener('orientationchange', drawWaveform);
 
 updateQualityUI();
 syncPlayerUI();
