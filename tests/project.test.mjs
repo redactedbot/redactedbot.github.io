@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('GitHub Pages entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', '.nojekyll', 'tests/audio-math.test.mjs']) {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', '.nojekyll', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -31,6 +31,8 @@ test('audio and video uploads are accepted and video uses its first audio stream
   assert.match(app, /'-vn'/);
   assert.match(app, /Extracting audio from video/);
   assert.match(app, /No audio track was found in this video/);
+  assert.match(app, /hasAudioStream/);
+  assert.match(app, /bindFfmpegEvents\([\s\S]*?message\) => \{ if \/\\\\bAudio:\/i.test\(message\)/);
   assert.match(helper, /VIDEO_EXTENSIONS/);
   assert.match(helper, /export function getMediaInputKind/);
 });
