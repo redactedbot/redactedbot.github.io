@@ -82,25 +82,27 @@ test('page keeps the dark-crimson palette and includes an exported-audio wavefor
 
 test('processing locks every editing and playback control until processing ends', async () => {
   const app = await read('app.js');
-  assert.match(app, /function setProcessingLock\\(locked\\)/);
-  assert.match(app, /els\\.fileInput, els\\.removeFile, els\\.format, els\\.quality, els\\.mp3Mode/);
-  assert.match(app, /els\\.targetLufs, els\\.targetDbfs, els\\.playerPlay, els\\.playerSeek/);
-  assert.match(app, /els\\.playerMute, els\\.playerVolume, els\\.processAnother/);
-  assert.match(app, /busy \\|\\| !audio\\.src/);
-  assert.match(app, /if \\(busy \\|\\| !audio\\.src\\) return;/);
-  assert.match(app, /els\\.resultAudio\\.addEventListener\\('play'/);
-  assert.match(app, /setProcessingLock\\(true\\)/);
-  assert.match(app, /setProcessingLock\\(false\\)/);
-  assert.match(app, /aria-busy/);
-  assert.match(app, /els\\.playerPlay\\.disabled = busy \\|\\| !hasSource/);
-  assert.match(app, /els\\.playerSeek\\.disabled = busy \\|\\| !hasSource/);
+  for (const snippet of [
+    'function setProcessingLock(locked)',
+    'els.fileInput, els.removeFile, els.format, els.quality, els.mp3Mode',
+    'els.targetLufs, els.targetDbfs, els.playerPlay, els.playerSeek',
+    'els.playerMute, els.playerVolume, els.processAnother',
+    'busy || !audio.src',
+    'if (busy || !audio.src) return;',
+    "els.resultAudio.addEventListener('play'",
+    'setProcessingLock(true)',
+    'setProcessingLock(false)',
+    'aria-busy',
+    'els.playerPlay.disabled = busy || !hasSource',
+    'els.playerSeek.disabled = busy || !hasSource'
+  ]) assert.ok(app.includes(snippet), 'app.js should contain: ' + snippet);
 });
 
 test('waveform retains full-precision peaks from the decoded exported file', async () => {
   const app = await read('app.js');
-  assert.match(app, /const waveformPeaks = createWaveformPeaks\\(samples\\)/);
-  assert.match(app, /return rawPeaks;/);
-  assert.match(app, /maximumPeak > 0 \\? peaks\\[i\\] \\/ maximumPeak : 0/);
+  assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
+  assert.ok(app.includes('return rawPeaks;'));
+  assert.ok(app.includes('maximumPeak > 0 ? peaks[i] / maximumPeak : 0'));
   assert.doesNotMatch(app, /new Uint8Array\\(barCount\\)/);
   assert.doesNotMatch(app, /Math\\.round\\(rawPeaks\\[bar\\] \\/ maximum \\* 255\\)/);
 });
