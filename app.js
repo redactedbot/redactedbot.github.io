@@ -847,7 +847,7 @@ async function processSelectedFile() {
     })).filter((part) => part.samples.length > 0);
     const combinedLength = trimmedParts.reduce((total, part) => total + part.samples.length, 0);
     if (!combinedLength || !sourceRate) throw new Error('No audio samples were decoded from the selected files.');
-    const trackSamples = trimmedParts.map((part) => part.samples);
+    const trackSamples = trimmedParts.map((part) => part.samples.slice());
     decodedParts.length = 0;
     trimmedParts.length = 0;
     setProgress('Combining playback order', 12,
