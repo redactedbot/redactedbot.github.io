@@ -132,7 +132,7 @@ function resetFileSelection() {
   els.selectedFile.hidden = true;
   els.dropZone.hidden = false;
   els.processButton.disabled = true;
-  els.processButtonText.textContent = 'Choose an audio file to begin';
+  els.processButtonText.textContent = 'Choose an audio or video file to begin';
   els.progressPanel.hidden = true;
   els.resultPanel.hidden = true;
   clearError();
@@ -255,7 +255,12 @@ class FFmpegBrowserClient {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ id, type, data }, transfer);
+      try {
+        this.worker.postMessage({ id, type, data }, transfer);
+      } catch (error) {
+        this.pending.delete(id);
+        reject(error);
+      }
     });
   }
 
@@ -277,17 +282,25 @@ async function ensureFFmpeg() {
   if (ffmpeg) return ffmpeg;
   if (ffmpegPromise) return ffmpegPromise;
   ffmpegPromise = (async () => {
-    setProgress('Loading audio engine', 2, 'Downloading the browser-based audio engine the first time it is used');
-    const coreURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.js`, 'text/javascript');
-    const wasmURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm');
-    const instance = new FFmpegBrowserClient();
-    await instance.load({ coreURL, wasmURL });
-    // The worker has imported the core and instantiated WebAssembly; the
-    // temporary source URLs are no longer needed and can release their blobs.
-    for (const url of ffmpegCoreBlobURLs) URL.revokeObjectURL(url);
-    ffmpegCoreBlobURLs = [];
-    ffmpeg = instance;
-    return instance;
+    let instance = null;
+    try {
+      setProgress('Loading audio engine', 2, 'Downloading the browser-based audio engine the first time it is used');
+      const coreURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.js`, 'text/javascript');
+      const wasmURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm');
+      instance = new FFmpegBrowserClient();
+      await instance.load({ coreURL, wasmURL });
+      // The worker has imported the core and instantiated WebAssembly; the
+      // temporary source URLs are no longer needed and can release their blobs.
+      for (const url of ffmpegCoreBlobURLs) URL.revokeObjectURL(url);
+      ffmpegCoreBlobURLs = [];
+      ffmpeg = instance;
+      return instance;
+    } catch (error) {
+      if (instance) instance.terminate();
+      for (const url of ffmpegCoreBlobURLs) URL.revokeObjectURL(url);
+      ffmpegCoreBlobURLs = [];
+      throw error;
+    }
   })();
   try { return await ffmpegPromise; }
   catch (error) { ffmpegPromise = null; throw error; }

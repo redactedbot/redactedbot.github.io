@@ -16,6 +16,7 @@
 ├── index.html
 ├── styles.css
 ├── app.js
+├── media-input.js
 ├── processor.js
 └── ffmpeg-worker.js
 ```

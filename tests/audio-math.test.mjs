@@ -107,16 +107,20 @@ test('percentile quickselect matches a sorted reference over deterministic data'
 
 
 
-test('WAV, FLAC and OGG preserve each supported source sample rate', () => {
+test('WAV and FLAC preserve supported source rates; OGG respects the Vorbis rate limit', () => {
   for (const sourceRate of [8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000, 384000]) {
-    for (const format of ['wav', 'flac', 'ogg']) {
+    for (const format of ['wav', 'flac']) {
       assert.equal(chooseOutputSampleRate(sourceRate, format), sourceRate,
         `${format} should preserve ${sourceRate} Hz`);
     }
+    assert.equal(chooseOutputSampleRate(sourceRate, 'ogg'), Math.min(sourceRate, 192000),
+      `OGG should preserve ${sourceRate} Hz when supported and cap higher rates at 192 kHz`);
   }
+  assert.equal(chooseOutputSampleRate(384000, 'ogg'), 192000);
 });
 
 test('restricted encoders use the nearest rate they support, not a site-wide default', () => {
+  assert.equal(chooseOutputSampleRate(96000, 'ogg'), 96000);
   assert.equal(chooseOutputSampleRate(96000, 'mp3'), 48000);
   assert.equal(chooseOutputSampleRate(44100, 'mp3'), 44100);
   assert.equal(chooseOutputSampleRate(32000, 'mp3'), 32000);

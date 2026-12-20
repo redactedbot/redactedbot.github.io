@@ -8,7 +8,7 @@ The mobile path reduces peak memory use in several ways while preserving the sou
 - The original and decoded source files are removed from FFmpeg's virtual filesystem after decoding.
 - DC removal modifies the worker-owned input samples in place.
 - DSP stages release intermediate arrays as soon as they are no longer needed.
-- The mobile path keeps the source sample rate for WAV, FLAC and OGG; only MP3, AAC/M4A and Opus use the nearest rate supported by their encoders. Bandwidth analysis uses a shorter window on mobile.
+- The mobile path keeps the source sample rate for WAV and FLAC; OGG preserves it up to 192 kHz, and MP3, AAC/M4A and Opus use encoder-supported rates. Both bandwidth and mix-profile analysis use shorter eight-second windows on iPadOS.
 - FFmpeg's temporary core object URLs are revoked after the WebAssembly core is loaded.
 - iOS WebKit uses opaque crimson surfaces instead of multiple backdrop-filter compositing layers.
 

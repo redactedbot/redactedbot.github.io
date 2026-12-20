@@ -63,8 +63,9 @@
     }
   },
   "sampleRatePolicy": {
-    "default": "preserve-source-rate",
+    "default": "preserve-source-rate-with-codec-limits",
     "encoderExceptions": {
+      "ogg": "maximum-192000-Hz",
       "mp3": "nearest-supported-rate",
       "m4a": "nearest-supported-aac-rate",
       "opus": "nearest-supported-opus-rate"

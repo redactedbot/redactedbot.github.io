@@ -11,6 +11,19 @@ test('GitHub Pages entry point and runtime files exist', async () => {
   }
 });
 
+test('install manifest opens and scopes the app at the site root', async () => {
+  const manifest = JSON.parse(await read('assets/manifest.webmanifest'));
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
+  assert.ok(manifest.icons.some((icon) => icon.src === 'brand/redacted-bot-mark.svg'));
+});
+
+test('custom seek slider uses the CSS class that actually styles it', async () => {
+  const [html, css] = await Promise.all([read('index.html'), read('styles.css')]);
+  assert.match(html, /id="playerSeek" class="player-seek"/);
+  assert.match(css, /\.player-seek\s*\{/);
+});
+
 test('index links to the correct runtime and brand assets', async () => {
   const html = await read('index.html');
   for (const path of ['styles.css', 'app.js', 'assets/brand/redacted-bot-mark.svg', 'assets/manifest.webmanifest']) {
@@ -92,8 +105,10 @@ test('iPad Safari uses the lower-memory audio path', async () => {
   assert.match(app, /outputBytes = null/);
   assert.match(processor, /settings\.mobileMemoryMode/);
   assert.match(processor, /chooseOutputSampleRate\(sourceRate, ext\)/);
+  assert.match(processor, /if \(format === 'ogg'\) return Math\.min\(sourceRate, 192000\)/);
   assert.doesNotMatch(processor, /mobileRateLimit/);
   assert.match(processor, /settings\.mobileMemoryMode \? 8 : 30/);
+  assert.match(processor, /analyzeProfile\(mono, fs, settings\.mobileMemoryMode \? 8 : 30\)/);
   assert.match(processor, /upperAbs = null/);
   assert.match(processor, /combinedEst = null/);
   assert.match(css, /@media \(orientation: landscape\) and \(max-height: 640px\)/);
@@ -182,6 +197,25 @@ test('OGG settings accept Q0-Q10 and pass the selected value to libvorbis', asyn
   assert.match(app, /ogg: \{ min: 0, max: 10, step: 1, value: 6/);
   assert.match(app, /ogg: \[0, 10\]/);
   assert.match(app, /args\.push\('-c:a', 'libvorbis', '-q:a', String\(quality\)\)/);
+});
+
+test('Pages deployment is gated by the repository verification job', async () => {
+  const workflow = await read('.github/workflows/deploy-pages.yml');
+  assert.match(workflow, /validate:/);
+  assert.match(workflow, /run: npm run verify/);
+  assert.match(workflow, /deploy:\n\s+needs: validate/);
+});
+
+test('FFmpeg engine startup releases resources after a load failure', async () => {
+  const app = await read('app.js');
+  assert.match(app, /if \(instance\) instance\.terminate\(\)/);
+  assert.match(app, /for \(const url of ffmpegCoreBlobURLs\) URL\.revokeObjectURL\(url\)/);
+  assert.match(app, /this\.pending\.delete\(id\);\s*reject\(error\)/);
+});
+
+test('FFmpeg worker resets the core after successful and failed commands', async () => {
+  const worker = await read('ffmpeg-worker.js');
+  assert.match(worker, /try \{\s*ffmpegCore\.exec\(\.\.\.data\.args\);\s*result = ffmpegCore\.ret;\s*\} finally \{\s*ffmpegCore\.reset\(\);\s*\}/);
 });
 
 test('format reference contains all supported export formats', async () => {

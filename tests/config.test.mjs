@@ -29,7 +29,8 @@ test('loudness configuration documents supported ranges', async () => {
 
 test('export format configuration documents source sample-rate policy and codec exceptions', async () => {
   const formats = await readJson('config/export-formats.json');
-  assert.equal(formats.sampleRatePolicy.default, 'preserve-source-rate');
+  assert.equal(formats.sampleRatePolicy.default, 'preserve-source-rate-with-codec-limits');
+  assert.equal(formats.sampleRatePolicy.encoderExceptions.ogg, 'maximum-192000-Hz');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.mp3, 'nearest-supported-rate');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.m4a, 'nearest-supported-aac-rate');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.opus, 'nearest-supported-opus-rate');

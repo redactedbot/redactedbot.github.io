@@ -14,7 +14,7 @@ Clips shorter than 400 ms use one partial measurement block as a practical fallb
 
 ## Sample-rate handling
 
-The processor uses the source file's decoded sample rate for WAV, FLAC and OGG/Vorbis. It does not default these formats to 44.1 kHz or cap them on iPad. The raw PCM sample rate is passed explicitly to FFmpeg because raw PCM has no container header from which to read it.
+The processor preserves the decoded source sample rate for WAV and FLAC. OGG/Vorbis also preserves the source rate up to 192 kHz; source rates above that limit are converted to 192 kHz, the upper rate stated by the Vorbis I specification. The raw PCM sample rate is passed explicitly to FFmpeg because raw PCM has no container header from which to read it.
 
 Some encoders expose restricted input rates. MP3 uses a supported rate from the libmp3lame encoder list; AAC/M4A and Opus are mapped to a supported encoder rate. The nearest supported rate is selected only for those codec exceptions. The result panel reports the rate read back from the decoded export, so it shows the actual file rate rather than the requested or assumed rate.
 

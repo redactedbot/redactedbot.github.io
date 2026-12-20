@@ -4,4 +4,4 @@ GitHub Pages serves the repository root from the `main` branch. Keep `index.html
 
 The `.nojekyll` marker is retained so GitHub Pages does not apply Jekyll processing to the site files.
 
-The GitHub Actions workflow checks JavaScript syntax and runs static repository tests on pushes and pull requests targeting `main`.
+The deployment workflow runs the full verification suite before publishing the site. A separate quality-check workflow also runs the same checks on pushes and pull requests targeting `main`.

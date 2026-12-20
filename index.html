@@ -19,13 +19,13 @@
         <div class="section-heading"><h2>Audio or video file</h2></div>
 
         <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Choose or drop an audio or video file">
-          <input id="fileInput" type="file" accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpeg,.mpg,.mpe,.3gp,.3g2,.ts,.mts,.m2ts,.ogv" hidden>
+          <input id="fileInput" type="file" accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.oga,.m4a,.aac,.wma,.opus,.aif,.aiff,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpeg,.mpg,.mpe,.3gp,.3g2,.ts,.mts,.m2ts,.ogv" hidden>
           <div class="upload-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15.5v3A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
           <div class="drop-title">Choose an audio or video file</div>
           <div class="drop-subtitle">or drag and drop it here · Video audio is extracted automatically</div>
-          <div class="format-hint">Audio: MP3 · WAV · FLAC · OGG · M4A · AAC · WMA · OPUS<br>Video: MP4 · MOV · MKV · WEBM · AVI · M4V</div>
+          <div class="format-hint">Audio: MP3 · WAV · FLAC · OGG · OGA · M4A · AAC · WMA · OPUS · AIF · AIFF<br>Video: MP4 · M4V · MOV · MKV · WEBM · AVI · WMV · FLV · MPEG · MPG · TS · MTS · M2TS · 3GP · 3G2 · OGV</div>
         </div>
 
         <div id="selectedFile" class="selected-file" hidden>
@@ -92,7 +92,7 @@
         </div>
 
         <button id="processButton" class="process-button" type="button" disabled>
-          <span id="processButtonText">Choose a file to begin</span>
+          <span id="processButtonText">Choose an audio or video file to begin</span>
         </button>
 
         <div id="progressPanel" class="progress-panel" hidden aria-live="polite">
@@ -132,7 +132,7 @@
                   <span id="playerCurrent">0:00</span>
                   <span id="playerDuration">0:00</span>
                 </div>
-                <input id="playerSeek" class="player-range" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek through audio" aria-controls="resultAudio" disabled>
+                <input id="playerSeek" class="player-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek through audio" aria-controls="resultAudio" disabled>
               </div>
             </div>
             <div class="player-volume">

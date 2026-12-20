@@ -346,8 +346,8 @@ function downsample2(data, wantedLength) {
   return out;
 }
 
-function analyzeProfile(mono, fs) {
-  const sliceLen = Math.min(mono.length, fs * 30);
+function analyzeProfile(mono, fs, maximumSeconds = 30) {
+  const sliceLen = Math.min(mono.length, fs * maximumSeconds);
   const startIdx = Math.max(0, Math.floor((mono.length - sliceLen) / 2));
   const seg = mono.subarray(startIdx, startIdx + sliceLen);
   const sub = bandpassZero(seg, 36, 130, fs);
@@ -710,6 +710,7 @@ export function chooseOutputSampleRate(sourceRate, format) {
     throw new Error('A valid source sample rate is required.');
   }
 
+  if (format === 'ogg') return Math.min(sourceRate, 192000);
   if (format === 'mp3') {
     return nearestSupportedSampleRate(sourceRate, [
       48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000
@@ -724,7 +725,7 @@ export function chooseOutputSampleRate(sourceRate, format) {
   if (format === 'opus') {
     return nearestSupportedSampleRate(sourceRate, [48000, 24000, 16000, 12000, 8000]);
   }
-  if (['ogg', 'wav', 'flac'].includes(format)) return sourceRate;
+  if (['wav', 'flac'].includes(format)) return sourceRate;
 
   throw new Error('The selected export format has no sample-rate policy.');
 }
@@ -783,7 +784,7 @@ export async function processAudio(input, sourceRate, settings) {
 
   reportProgress('Analyzing mix profile', 16, 'Detecting bass, warmth, brightness and transients');
   await yieldControl();
-  const info = analyzeProfile(mono, fs);
+  const info = analyzeProfile(mono, fs, settings.mobileMemoryMode ? 8 : 30);
   const profile = adaptiveProfile(targetLufs, info);
   reportProgress('Cleaning low frequencies', 26, 'Separating and balancing the sub-bass band');
   await yieldControl();

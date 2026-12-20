@@ -42,9 +42,12 @@ self.onmessage = async (event) => {
       case 'exec':
         if (!ffmpegCore) throw new Error('FFmpeg has not been loaded.');
         ffmpegCore.setTimeout(Number.isFinite(data.timeout) ? data.timeout : -1);
-        ffmpegCore.exec(...data.args);
-        result = ffmpegCore.ret;
-        ffmpegCore.reset();
+        try {
+          ffmpegCore.exec(...data.args);
+          result = ffmpegCore.ret;
+        } finally {
+          ffmpegCore.reset();
+        }
         break;
       default:
         throw new Error(`Unsupported FFmpeg operation: ${String(type)}`);

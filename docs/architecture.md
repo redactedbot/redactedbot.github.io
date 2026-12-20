@@ -27,6 +27,6 @@ The current processing path extracts the first audio stream from a selected vide
 
 ## iPad and mobile Safari memory handling
 
-iPadOS devices use a lower-memory path: input PCM is passed by transferable buffer instead of copied, DC removal happens in place, FFmpeg temporary input and decoded files are removed before DSP begins, and intermediate DSP arrays are released after their final use. High-rate processing is capped at 44.1 kHz (48 kHz for Opus) in this mode, and the bandwidth scan uses a shorter analysis window. The page uses solid crimson surfaces without backdrop-filter compositing.
+iPadOS devices use a lower-memory path: input PCM is passed by transferable buffer instead of copied, DC removal happens in place, FFmpeg temporary input and decoded files are removed before DSP begins, and intermediate DSP arrays are released after their final use. Bandwidth and mix-profile analysis use shorter eight-second windows on iPadOS. Processing keeps the source rate for WAV and FLAC, while OGG is limited to 192 kHz by the Vorbis specification; MP3, AAC/M4A and Opus use rates supported by their encoders. The page uses solid crimson surfaces without backdrop-filter compositing.
 
 These changes reduce peak working memory; they do not guarantee that arbitrarily long or unusually large source files fit every iPad's available memory.
