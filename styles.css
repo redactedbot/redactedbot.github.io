@@ -563,6 +563,15 @@ select option { color: var(--text); background: #1a0810; }
   background: #10060b;
 }
 
+.waveform-canvas {
+  display: block;
+  width: 100%;
+  height: 56px;
+  border: 1px solid #321522;
+  border-radius: 8px;
+  background: #0d0509;
+}
+
 .player-main {
   display: flex;
   min-width: 0;
