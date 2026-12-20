@@ -863,7 +863,6 @@ async function processSelectedFile() {
     worker.terminate();
     worker = null;
     activeWorker = null;
-    samples = null;
 
     
     
