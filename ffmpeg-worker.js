@@ -1,4 +1,4 @@
-/* Minimal local worker host for the official single-threaded ffmpeg.wasm core. */
+
 let ffmpegCore = null;
 
 async function loadCore(config) {
