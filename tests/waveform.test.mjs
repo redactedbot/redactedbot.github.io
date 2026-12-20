@@ -27,9 +27,13 @@ test('narrow sources still produce a full-width waveform summary', () => {
   const waveform = createWaveformSummary(new Float32Array([-0.5, 0.25]), 8);
   assert.equal(waveform.peak.length, 8);
   assert.equal(waveform.average.length, 8);
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 4; i++) {
     assert.equal(waveform.peak[i], 0.5);
     assert.equal(waveform.average[i], 0.5);
+  }
+  for (let i = 4; i < 8; i++) {
+    assert.equal(waveform.peak[i], 0.25);
+    assert.equal(waveform.average[i], 0.25);
   }
 });
 
