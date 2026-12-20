@@ -8,7 +8,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -47,7 +47,9 @@ function syncPlayerUI() {
 
   els.playerPlay.disabled = !hasSource;
   els.playerSeek.disabled = !hasSource || duration <= 0;
-  els.playerMute.disabled = !hasSource;
+  els.playerMute.disabled = !hasSource || IS_IOS_DEVICE;
+  els.playerVolume.disabled = !hasSource || IS_IOS_DEVICE;
+  els.playerVolumeHint.textContent = IS_IOS_DEVICE ? 'Use device volume buttons' : 'Volume';
   els.playerPlayIcon.textContent = audio.paused ? '▶' : 'Ⅱ';
   els.playerPlayText.textContent = audio.paused ? 'Play' : 'Pause';
   els.playerPlay.setAttribute('aria-label', audio.paused ? 'Play audio' : 'Pause audio');
@@ -655,6 +657,7 @@ for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play
 els.processButton.addEventListener('click', processSelectedFile);
 
 updateQualityUI();
+syncPlayerUI();
 
 window.addEventListener('pagehide', () => {
   if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
