@@ -143,7 +143,8 @@ test('custom audio player controls are connected to the audio element', async ()
   assert.match(app, /els\.targetLufs\.addEventListener\('input', stopPreviewPlayback\)/);
   assert.match(app, /els\.targetDbfs\.addEventListener\('input', stopPreviewPlayback\)/);
   assert.match(app, /els\.format\.addEventListener\('change', \(\) => \{/);
-  assert.match(app, /IS_IOS_DEVICE \? 'Use device volume buttons'/);
+  assert.match(app, /const canSetPreviewVolume = !IS_IOS_DEVICE \|\| Boolean\(previewGainNode\)/);
+  assert.match(app, /canSetPreviewVolume \? 'Volume' : 'Use device volume buttons'/);
   assert.match(css, /\.audio-player/);
   assert.match(css, /\.player-seek/);
 });
