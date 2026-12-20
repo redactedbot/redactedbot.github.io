@@ -289,11 +289,17 @@ test('format reference contains all supported export formats', async () => {
 
 
 test('project source files contain no comments or console output', async () => {
-  const [app, processor, worker, mediaInput, styles, html] = await Promise.all([
-    read('app.js'), read('processor.js'), read('ffmpeg-worker.js'),
-    read('media-input.js'), read('styles.css'), read('index.html')
+  const paths = [
+    'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js',
+    'waveform.js', 'silence.js', 'scripts/audit-project.mjs',
+    'tests/audio-math.test.mjs', 'tests/config.test.mjs',
+    'tests/media-input.test.mjs', 'tests/project.test.mjs',
+    'tests/silence.test.mjs', 'tests/waveform.test.mjs'
+  ];
+  const [sourceFiles, styles, html] = await Promise.all([
+    Promise.all(paths.map(read)), read('styles.css'), read('index.html')
   ]);
-  const source = [app, processor, worker, mediaInput].join('\n');
+  const source = sourceFiles.join('\n');
   assert.doesNotMatch(source, /^\s*\/\//m);
   assert.doesNotMatch(source, /\/\*[\s\S]*?\*\//);
   assert.doesNotMatch(source, /\bconsole\s*\.\s*(log|info|warn|error|debug|trace)\s*\(/);
