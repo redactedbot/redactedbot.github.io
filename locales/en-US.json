@@ -2,13 +2,14 @@
   "appName": "Redacted Bot",
   "title": "Audio processor",
   "subtitle": "Adjust loudness and export an audio file.",
-  "chooseFile": "Choose an audio file",
+  "chooseFile": "Choose an audio or video file",
   "processing": "Processing audio…",
   "finished": "Finished",
   "errors": {
-    "unsupportedFile": "Choose a supported audio file.",
+    "unsupportedFile": "Choose a supported audio or video file.",
     "decodeFailed": "The audio file could not be decoded.",
     "exportFailed": "The selected audio encoder did not finish successfully.",
-    "measurementFailed": "The finished export could not be measured."
+    "measurementFailed": "The finished export could not be measured.",
+    "noAudioTrack": "No audio track was found in this video."
   }
 }
