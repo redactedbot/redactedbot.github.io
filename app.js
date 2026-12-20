@@ -932,8 +932,10 @@ async function processSelectedFile() {
     els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
     els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
-    const tonalCorrection = processed.tonalCorrection || { bassDb: 0, trebleDb: 0 };
-    els.resultTonalEq.textContent = `Bass ${tonalCorrection.bassDb.toFixed(1)} dB · Treble ${tonalCorrection.trebleDb.toFixed(1)} dB`;
+    const trackTonalCorrections = processed.trackTonalCorrections || [processed.tonalCorrection || { bassDb: 0, trebleDb: 0 }];
+    els.resultTonalEq.textContent = trackTonalCorrections
+      .map((correction, index) => `Track ${index + 1}: bass ${correction.bassDb.toFixed(1)} dB · treble ${correction.trebleDb.toFixed(1)} dB`)
+      .join(' | ');
     els.resultPanel.hidden = false;
     currentWaveformPeaks = finalMetrics.waveformPeaks;
     syncPlayerUI();
