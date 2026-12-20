@@ -82,6 +82,32 @@ test('iPad Safari uses the lower-memory audio path', async () => {
   assert.doesNotMatch(css, /backdrop-filter/i);
 });
 
+test('custom audio player controls are connected to the audio element', async () => {
+  const [html, app, css] = await Promise.all([
+    read('index.html'), read('app.js'), read('styles.css')
+  ]);
+  assert.match(html, /id="playerPlay"/);
+  assert.match(html, /id="playerSeek"/);
+  assert.match(html, /id="playerCurrent"/);
+  assert.match(html, /id="playerDuration"/);
+  assert.match(html, /id="playerMute"/);
+  assert.match(html, /id="playerVolume"/);
+  assert.match(html, /id="resultAudio" class="audio-engine"/);
+  assert.doesNotMatch(html, /<audio[^>]*\bcontrols\b/i);
+  assert.match(app, /async function togglePlayback\(\)/);
+  assert.match(app, /els\.resultAudio\.addEventListener\('timeupdate', syncPlayerUI\)/);
+  assert.match(app, /els\.playerSeek\.addEventListener\('change'/);
+  assert.match(app, /els\.playerVolume\.addEventListener\('input'/);
+  assert.match(app, /IS_IOS_DEVICE \? 'Use device volume buttons'/);
+  assert.match(css, /\.audio-player/);
+  assert.match(css, /\.player-seek/);
+});
+
+test('downloaded audio keeps the original filename without a mastered suffix', async () => {
+  const app = await read('app.js');
+  assert.match(app, /const downloadName = \$\{originalStem\}\.\$\{settings\.format\}/);
+  assert.doesNotMatch(app, /originalStem\}_mastered/);
+});
 test('application DOM lookups are backed by HTML IDs', async () => {
   const [html, app] = await Promise.all([read('index.html'), read('app.js')]);
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
