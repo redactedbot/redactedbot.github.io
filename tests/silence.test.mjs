@@ -24,6 +24,7 @@ test('silence trimming preserves short gaps and silence inside programme audio',
   internalGap.fill(0.5, 200, 300);
   const internalResult = trimBoundarySilence(internalGap, 1000);
   assert.equal(internalResult.samples.length, 300);
+  assert.strictEqual(internalResult.samples, internalGap);
 });
 
 test('silence trimming can preserve the outer start and end of the combined programme', () => {
