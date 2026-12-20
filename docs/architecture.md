@@ -19,7 +19,7 @@ The public GitHub Pages entry point remains `index.html`. It loads `styles.css` 
 1. A selected audio file is decoded locally by FFmpeg.
 2. The DSP worker prepares the master and returns floating-point samples.
 3. FFmpeg encodes the selected output format.
-4. Redacted Bot decodes the exported file and measures the decoded signal.
-5. If needed, a correction pass starts from the uncompressed processed master and exports again.
+4. Redacted Bot decodes the exported file and calculates BS.1770-5-style integrated mono loudness, sample peak, RMS level, and crest factor.
+5. Up to eight correction passes start from the uncompressed processed master; the result is reported as verified only when the loudness and peak tolerances are satisfied.
 
-The application flow does not include an audio upload endpoint.
+The current processing path downmixes the selected audio stream to mono; stereo imaging is not preserved. The application flow does not include an audio upload endpoint.
