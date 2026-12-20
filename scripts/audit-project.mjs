@@ -13,6 +13,7 @@ const required = [
   'config/level-targets.json',
   'docs/audio-levels.md',
   'docs/waveform.md',
+  'docs/architecture.md',
   'tests/audio-math.test.mjs',
   'tests/waveform.test.mjs',
   'tests/project.test.mjs'
