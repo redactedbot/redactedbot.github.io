@@ -552,6 +552,7 @@ els.quality.addEventListener('input', () => {
 els.processButton.addEventListener('click', processSelectedFile);
 
 updateQualityUI();
+els.waveformCanvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 window.addEventListener('pagehide', () => {
   if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
