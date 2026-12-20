@@ -185,10 +185,24 @@ function stopPreviewPlayback() {
 
 function setProcessingLock(locked) {
   const workspace = document.querySelector('.workspace');
-  const controls = workspace?.querySelectorAll('button, input, select, textarea') || [];
+  // Lock every form control, including range sliders that may be rendered outside
+  // the workspace by future layout changes.
+  const controls = document.querySelectorAll('button, input, select, textarea');
   for (const control of controls) {
-    control.disabled = locked || control.dataset.lockedDisabled === 'true';
+    if (locked && !control.disabled) control.dataset.processingWasDisabled = 'false';
+    if (locked && control.disabled) control.dataset.processingWasDisabled = 'true';
+    control.disabled = locked || control.dataset.lockedDisabled === 'true' || control.dataset.processingWasDisabled === 'true';
+    if (!locked) delete control.dataset.processingWasDisabled;
   }
+  if (workspace) {
+    workspace.inert = locked;
+    workspace.setAttribute('aria-busy', String(locked));
+  }
+  document.querySelectorAll('input[type="range"]').forEach((slider) => {
+    slider.disabled = locked || slider.dataset.lockedDisabled === 'true' || slider.dataset.processingWasDisabled === 'true';
+    if (locked) slider.setAttribute('aria-disabled', 'true');
+    else slider.removeAttribute('aria-disabled');
+  });
   els.dropZone.setAttribute('aria-disabled', String(locked));
   els.dropZone.tabIndex = locked ? -1 : 0;
   els.downloadLink.setAttribute('aria-disabled', String(locked));
@@ -206,7 +220,6 @@ function setProcessingLock(locked) {
     syncPlayerUI();
   }
   els.processButton.disabled = locked || !selectedFile;
-  if (workspace) workspace.setAttribute('aria-busy', String(locked));
 }
 
 async function togglePlayback() {
@@ -835,6 +848,17 @@ els.resultAudio.addEventListener('play', () => {
   }
   syncPlayerUI();
 });
+// Capture slider interactions before individual controls can react. This also
+// covers touch, keyboard, and custom range-slider event handlers.
+for (const eventName of ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'input', 'change']) {
+  document.addEventListener(eventName, (event) => {
+    if (!busy || !event.target?.matches?.('input[type="range"]')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.target === els.playerSeek) syncPlayerUI();
+  }, true);
+}
+
 els.playerSeek.addEventListener('input', () => {
   if (busy) return;
   const duration = els.resultAudio.duration;
