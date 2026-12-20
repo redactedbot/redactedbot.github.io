@@ -600,7 +600,7 @@ audio {
   .drop-zone { min-height: 104px; padding: 12px; }
   .upload-icon { width: 32px; height: 32px; margin-bottom: 7px; }
   .settings-heading { margin-top: 15px; }
-  .settings-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .settings-grid { gap: 8px; }
   .setting-card { padding: 10px; }
   .field-label { margin-bottom: 6px; }
   .field-help { min-height: 0; margin-top: 5px; }
