@@ -321,3 +321,21 @@ test('deployment documentation does not claim background jobs are already availa
   assert.match(deployment, /persistent background-processing service is a later integration step/i);
   assert.match(architecture, /A persistent background-processing service is not yet connected/i);
 });
+
+
+test('multiple audio and video files can be queued and reordered before a single combined export', async () => {
+  const [html, app, css] = await Promise.all([read('index.html'), read('app.js'), read('styles.css')]);
+  assert.match(html, /id="fileInput" type="file" multiple/);
+  assert.match(html, /id="selectedFilesList"/);
+  assert.match(app, /let selectedFiles = \[\]/);
+  assert.match(app, /function renderSelectedFiles\(\)/);
+  assert.match(app, /function moveSelectedFile\(index, direction\)/);
+  assert.match(app, /function removeSelectedFile\(index\)/);
+  assert.match(app, /const filesToProcess = \[\.\.\.selectedFiles\]/);
+  assert.match(app, /const decodedParts = \[\]/);
+  assert.match(app, /decodeArgs\.push\('-ar', String\(sourceRate\)\)/);
+  assert.match(app, /samples\.set\(part, sampleOffset\)/);
+  assert.match(app, /-combined/);
+  assert.match(css, /\.selected-files-list/);
+  assert.match(css, /\.selected-file-item/);
+});
