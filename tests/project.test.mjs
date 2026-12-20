@@ -142,7 +142,7 @@ test('OGG settings accept Q0-Q10 and pass the selected value to libvorbis', asyn
 
 test('format reference contains all supported export formats', async () => {
   const formats = JSON.parse(await read('config/export-formats.json'));
-  assert.deepEqual(Object.keys(formats).sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav']);
+  assert.deepEqual(Object.keys(formats).filter((key) => key !== 'sampleRatePolicy').sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav']);
   assert.equal(formats.ogg.quality.default, 6);
   assert.equal(formats.wav.bitDepth, 32);
 });
