@@ -22,7 +22,7 @@ A sample-peak measurement is not a true-peak measurement. Inter-sample peaks can
 
 ## Other level calculations
 
-The decoded export is also checked for unweighted RMS level and crest factor. Crest factor is calculated as sample-peak level minus RMS level. These provide additional signal diagnostics; they are not substitutes for integrated loudness or true-peak metering.
+The decoded export is also checked for unweighted RMS level, crest factor, and DC offset. Crest factor is calculated as sample-peak level minus RMS level. DC offset is the absolute arithmetic mean of the decoded samples, expressed in dBFS. The output sample rate and duration are read from the decoded data rather than inferred from the processing settings. These provide additional signal diagnostics; they are not substitutes for integrated loudness or true-peak metering.
 
 ## Channel handling
 
