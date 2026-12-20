@@ -290,7 +290,7 @@ test('format reference contains all supported export formats', async () => {
 
 test('track mastering analyzes and applies tonal correction to every queued track independently', async () => {
   const [app, processor] = await Promise.all([read('app.js'), read('processor.js')]);
-  assert.match(app, /const trackSamples = trimmedParts\.map\(\(part\) => part\.samples\)/);
+  assert.match(app, /const trackSamples = trimmedParts\.map\(\(part\) => part\.samples\.slice\(\)\)/);
   assert.match(app, /worker\.postMessage\(\{ type: 'process', tracks: trackBuffers/);
   assert.match(processor, /const sourceTracks = \(Array\.isArray\(input\) \? input : \[input\]\)/);
   assert.match(processor, /const trackInfo = analyzeProfile\(track, effectiveRate/);
@@ -348,7 +348,7 @@ test('combined tracks trim short boundary silences and remove silent queued file
 
 test('queue waveforms support multichannel decoding and a FFmpeg fallback', async () => {
   const [app, waveform] = await Promise.all([read('app.js'), read('waveform.js')]);
-  assert.match(app, /createWaveformPeaksFromChannels\\(channels, 32768\\)/);
+  assert.match(app, /createWaveformPeaksFromChannels\(channels, 32768\)/);
   assert.match(app, /decodeQueueWaveformWithFFmpeg/);
   assert.match(app, /'-map', '0:a:0'/);
   assert.match(app, /queueWaveformDecodeQueue/);
