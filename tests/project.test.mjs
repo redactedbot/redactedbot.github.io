@@ -61,19 +61,19 @@ test('removed header and disclosures stay absent from the page', async () => {
   assert.doesNotMatch(css, /\.intro|\.processing-note|\.privacy-note|\.fine-print/);
 });
 
-test('page uses the rebuilt studio layout and includes a full-track export waveform', async () => {
+test('page keeps the dark audio-workspace palette and includes a full-track waveform', async () => {
   const [css, html, manifestText, app, processor] = await Promise.all([
     read('styles.css'), read('index.html'), read('assets/manifest.webmanifest'),
     read('app.js'), read('processor.js')
   ]);
   const metadata = JSON.parse(manifestText);
-  assert.equal(metadata.background_color, '#11110f');
-  assert.equal(metadata.theme_color, '#11110f');
-  assert.match(html, /name="theme-color" content="#11110f"/);
-  assert.match(css, /--page: #11110f/);
-  assert.match(css, /--accent: #d97760/);
-  assert.match(html, /class="workspace-copy"/);
-  assert.match(html, /class="waveform-heading"/);
+  assert.equal(metadata.background_color, '#0a0407');
+  assert.equal(metadata.theme_color, '#0a0407');
+  assert.match(html, /name="theme-color" content="#0a0407"/);
+  assert.match(css, /--page: #0b080b/);
+  assert.match(css, /--accent: #d7476b/);
+  assert.match(html, /class="section-caption"/);
+  assert.match(html, /class="waveform-label"/);
   assert.match(html, /id="waveformCanvas" class="waveform-canvas"/);
   assert.ok(app.includes("import { createWaveformPeaks, createWaveformPeaksFromChannels, WAVEFORM_MAX_BARS } from './waveform.js'"));
   assert.match(app, /const waveformPeaks = createWaveformPeaks\(samples, WAVEFORM_MAX_BARS\)/);
@@ -125,7 +125,7 @@ test('waveform is derived from decoded export samples and drawn at physical-pixe
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
   const css = await read('styles.css');
-  assert.match(css, /width: min\(calc\(100% - 36px\), 920px\)/);
+  assert.match(css, /width: min\(calc\(100% - 36px\), 1040px\)/);
   assert.match(css, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(css, /@media \(max-width: 900px\)/);
   assert.match(css, /@media \(max-width: 560px\)/);
