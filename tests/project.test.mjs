@@ -156,7 +156,7 @@ test('iPad Safari uses the lower-memory audio path', async () => {
   assert.doesNotMatch(css, /backdrop-filter/i);
 });
 
-test('custom audio player controls are connected to the audio element', async () => {
+test('audio player keeps playback and seeking without custom volume controls', async () => {
   const [html, app, css] = await Promise.all([
     read('index.html'), read('app.js'), read('styles.css')
   ]);
@@ -164,24 +164,18 @@ test('custom audio player controls are connected to the audio element', async ()
   assert.match(html, /id="playerSeek"/);
   assert.match(html, /id="playerCurrent"/);
   assert.match(html, /id="playerDuration"/);
-  assert.match(html, /id="playerMute"/);
-  assert.match(html, /id="playerVolume"/);
   assert.match(html, /id="resultAudio" class="audio-engine"/);
+  assert.doesNotMatch(html, /playerMute|playerVolume|player-volume|player-mute/i);
+  assert.doesNotMatch(app, /playerMute|playerVolume|previewGainNode|previewAudioContext|setPreviewVolume|ensurePreviewAudioGraph|createGain\(/);
+  assert.doesNotMatch(css, /player-volume|player-mute|playerVolume/);
   assert.doesNotMatch(html, /<audio[^>]*\bcontrols\b/i);
   assert.match(app, /async function togglePlayback\(\)/);
   assert.match(app, /for \(const eventName of \['loadedmetadata', 'durationchange', 'timeupdate'/);
   assert.match(app, /els\.playerSeek\.addEventListener\('change'/);
-  assert.match(app, /els\.playerVolume\.addEventListener\('input'/);
-  assert.match(app, /function ensurePreviewAudioGraph\(\)/);
-  assert.match(app, /createMediaElementSource\(els\.resultAudio\)/);
-  assert.match(app, /createGain\(\)/);
-  assert.match(app, /previewAudioContext\.resume\(\)/);
   assert.match(app, /function stopPreviewPlayback\(\)/);
   assert.match(app, /els\.targetLufs\.addEventListener\('input', stopPreviewPlayback\)/);
   assert.match(app, /els\.targetDbfs\.addEventListener\('input', stopPreviewPlayback\)/);
   assert.match(app, /els\.format\.addEventListener\('change', \(\) => \{/);
-  assert.match(app, /const canSetPreviewVolume = !IS_IOS_DEVICE \|\| Boolean\(previewGainNode\)/);
-  assert.match(app, /canSetPreviewVolume \? 'Volume' : 'Use device volume buttons'/);
   assert.match(css, /\.audio-player/);
   assert.match(css, /\.player-seek/);
 });
@@ -307,6 +301,27 @@ test('project source files contain no comments or console output', async () => {
   assert.doesNotMatch(html, /<!--|-->/);
 });
 
+
+test('combined tracks trim only sustained silence at their joining edges', async () => {
+  const [app, waveform] = await Promise.all([read('app.js'), read('waveform.js')]);
+  assert.match(app, /trimBoundarySilence\(part, sourceRate, \{/);
+  assert.match(app, /trimStart: index > 0/);
+  assert.match(app, /trimEnd: index < decodedParts\.length - 1/);
+  assert.match(app, /for \(const part of trimmedParts\) \{ samples\.set\(part\.samples, sampleOffset\); sampleOffset \+= part\.samples\.length; \}/);
+  assert.match(waveform, /minimumSilenceMs = 80/);
+  assert.match(waveform, /thresholdDb = -60/);
+  assert.match(waveform, /firstActiveFrame/);
+  assert.match(waveform, /lastActiveFrame/);
+});
+
+test('queue waveforms support multichannel decoding and a FFmpeg fallback', async () => {
+  const [app, waveform] = await Promise.all([read('app.js'), read('waveform.js')]);
+  assert.match(app, /createWaveformPeaksFromChannels\(channels, count\)/);
+  assert.match(app, /decodeQueueWaveformWithFFmpeg/);
+  assert.match(app, /'-map', '0:a:0'/);
+  assert.match(app, /queueWaveformDecodeQueue/);
+  assert.match(waveform, /export function createWaveformPeaksFromChannels/);
+});
 
 test('Vercel serves the static project root and runs verification during build', async () => {
   const config = JSON.parse(await read('vercel.json'));
