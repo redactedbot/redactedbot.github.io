@@ -1,0 +1,8 @@
+# Local development
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+coverage/
+.nyc_output/
+dist/

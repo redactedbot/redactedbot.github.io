@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Redacted Bot</title>
+  <defs>
+    <linearGradient id="crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff627d"/>
+      <stop offset="1" stop-color="#a80e32"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="488" height="488" rx="136" fill="#200a11" stroke="#a52b43" stroke-width="10"/>
+  <path d="M160 390V122h112c78 0 120 40 120 104 0 47-26 80-69 96l81 68H292l-68-60h-6v60zm58-154h55c40 0 60-4 60-35 0-28-20-34-60-34h-55z" fill="url(#crimson)"/>
+</svg>

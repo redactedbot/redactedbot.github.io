@@ -1,0 +1,7 @@
+# Deployment
+
+GitHub Pages serves the repository root from the `main` branch. Keep `index.html`, `styles.css`, `app.js`, `processor.js`, and `ffmpeg-worker.js` at the repository root unless the entry-point references are updated with them.
+
+The `.nojekyll` marker is retained so GitHub Pages does not apply Jekyll processing to the site files.
+
+The GitHub Actions workflow checks JavaScript syntax and runs static repository tests on pushes and pull requests targeting `main`.

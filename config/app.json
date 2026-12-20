@@ -1,0 +1,13 @@
+{
+  "name": "Redacted Bot",
+  "homepage": "https://redactedbot.github.io/",
+  "privacy": {
+    "processingLocation": "browser",
+    "uploadsRequired": false,
+    "analyticsIncludedByDefault": false
+  },
+  "audio": {
+    "processing": "local browser worker",
+    "measurement": "decoded export verification"
+  }
+}

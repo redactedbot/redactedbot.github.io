@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a reproducible problem in Redacted Bot.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the export format and quality setting where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Error message
+      description: Remove private information before posting logs.

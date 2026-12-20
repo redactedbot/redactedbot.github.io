@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { access, readFile } from 'node:fs/promises';
+
+const root = new URL('../', import.meta.url);
+const read = (path) => readFile(new URL(path, root), 'utf8');
+
+test('GitHub Pages entry point and runtime files exist', async () => {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', '.nojekyll']) {
+    await assert.doesNotReject(access(new URL(path, root)), path);
+  }
+});
+
+test('index links to the correct runtime and brand assets', async () => {
+  const html = await read('index.html');
+  for (const path of ['styles.css', 'app.js', 'assets/brand/redacted-bot-mark.svg', 'assets/manifest.webmanifest']) {
+    assert.ok(html.includes(path), `index.html should reference ${path}`);
+    await assert.doesNotReject(access(new URL(path, root)), path);
+  }
+});
+
+test('application DOM lookups are backed by HTML IDs', async () => {
+  const [html, app] = await Promise.all([read('index.html'), read('app.js')]);
+  const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+  const lookups = [...app.matchAll(/\$\('([^']+)'\)/g)].map((match) => match[1]);
+  const missing = [...new Set(lookups)].filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missing, []);
+});
+
+test('encoded exports are measured after decoding', async () => {
+  const app = await read('app.js');
+  const processor = await read('processor.js');
+  assert.match(app, /async function measureEncodedOutput/);
+  assert.match(app, /Verifying exported levels/);
+  assert.match(app, /waitForMeasurement\(/);
+  assert.match(processor, /type === 'measure'/);
+  assert.match(processor, /measuredLufs: measureLufs\(samples, sampleRate\)/);
+  assert.match(processor, /measuredPeak: ampToDb\(maxAbs\(samples\)\)/);
+});
+
+test('format reference contains all supported export formats', async () => {
+  const formats = JSON.parse(await read('config/export-formats.json'));
+  assert.deepEqual(Object.keys(formats).sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav']);
+  assert.equal(formats.ogg.quality.default, 6);
+  assert.equal(formats.wav.bitDepth, 32);
+});
