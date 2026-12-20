@@ -5,8 +5,8 @@ import { access, readFile } from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
-test('GitHub Pages entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', 'waveform.js', '.nojekyll', 'tests/waveform.test.mjs', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
+test('Vercel-ready entry point and runtime files exist', async () => {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js', 'waveform.js', 'vercel.json', 'docs/vercel-deployment.md', 'tests/waveform.test.mjs', 'tests/audio-math.test.mjs', 'tests/media-input.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -300,4 +300,24 @@ test('runtime source files contain no source comments or console output', async 
   assert.doesNotMatch(source, /^\s*\/\//m);
   assert.doesNotMatch(source, /\/\*[\s\S]*?\*\//);
   assert.doesNotMatch(source, /\bconsole\s*\.\s*(log|info|warn|error|debug|trace)\s*\(/);
+});
+
+
+test('Vercel serves the static project root and runs verification during build', async () => {
+  const config = JSON.parse(await read('vercel.json'));
+  const packageJson = JSON.parse(await read('package.json'));
+  assert.equal(config.framework, 'other');
+  assert.equal(config.outputDirectory, '.');
+  assert.equal(config.buildCommand, 'npm run build');
+  assert.equal(packageJson.scripts.build, 'npm run verify');
+  assert.equal(packageJson.scripts.verify, 'npm run check && npm test && npm run audit');
+});
+
+test('deployment documentation does not claim background jobs are already available', async () => {
+  const [deployment, architecture] = await Promise.all([
+    read('docs/vercel-deployment.md'), read('docs/architecture.md')
+  ]);
+  assert.match(deployment, /does not make a job survive a closed tab/i);
+  assert.match(deployment, /persistent background-processing service is a later integration step/i);
+  assert.match(architecture, /A persistent background-processing service is not yet connected/i);
 });
