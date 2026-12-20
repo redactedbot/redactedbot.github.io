@@ -36,6 +36,19 @@ test('digital silence is below the absolute loudness gate', () => {
   assert.equal(measureLufs(new Float32Array(48000), 48000), -70);
 });
 
+test('K-weighted loudness is sample-rate invariant across multiple tones', () => {
+  for (const frequency of [100, 997, 6000, 10000]) {
+    const readings = [44100, 48000, 96000].map((sampleRate) =>
+      measureLufs(sine(sampleRate, 2, 0.5, frequency), sampleRate)
+    );
+    const spread = Math.max(...readings) - Math.min(...readings);
+    assert.ok(spread < 0.02,
+      `${frequency} Hz tone differs by ${spread.toFixed(4)} LU across sample rates`);
+  }
+});
+
+
+
 test('the relative gate largely ignores a long silent tail', () => {
   const sampleRate = 48000;
   const programme = sine(sampleRate, 20, 0.2);
