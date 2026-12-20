@@ -6,7 +6,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -314,7 +314,12 @@ async function measureEncodedOutput(engine, outputName) {
     const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     try {
       const metrics = await waitForMeasurement(measurementWorker, samples, decodedSampleRate);
-      return { ...metrics, sampleRate: decodedSampleRate };
+      return {
+        ...metrics,
+        sampleRate: decodedSampleRate,
+        durationSeconds: samples.length / decodedSampleRate,
+        sampleCount: samples.length,
+      };
     } finally {
       measurementWorker.terminate();
     }
@@ -473,7 +478,9 @@ async function processSelectedFile() {
     els.resultPeak.textContent = `${finalMetrics.measuredPeak.toFixed(2)} dBFS`;
     els.resultRms.textContent = `${finalMetrics.measuredRms.toFixed(2)} dBFS`;
     els.resultCrest.textContent = `${finalMetrics.crestFactor.toFixed(2)} dB`;
+    els.resultDc.textContent = `${finalMetrics.dcOffsetDbfs.toFixed(2)} dBFS`;
     els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
+    els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
 
