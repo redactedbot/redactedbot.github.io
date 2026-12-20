@@ -54,8 +54,8 @@ export function createWaveformPeaksFromChannels(channels, maximumBars = 1200) {
       minimum = 0;
       maximum = 0;
     }
-    waveform[bar * 2] = Math.max(-1, Math.min(1, minimum));
-    waveform[bar * 2 + 1] = Math.max(-1, Math.min(1, maximum));
+    waveform[bar * 2] = minimum;
+    waveform[bar * 2 + 1] = maximum;
   }
   return waveform;
 }
