@@ -1,5 +1,6 @@
 import { getMediaInputKind, isSupportedMediaFile } from './media-input.js';
-import { createWaveformPeaks, createWaveformPeaksFromChannels, trimBoundarySilence } from './waveform.js';
+import { createWaveformPeaks, createWaveformPeaksFromChannels } from './waveform.js';
+import { trimBoundarySilence } from './silence.js';
 
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
