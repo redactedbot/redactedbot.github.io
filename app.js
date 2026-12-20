@@ -62,12 +62,7 @@ function createWaveformPeaks(samples, maximumBars = 720) {
     rawPeaks[bar] = peak;
     if (peak > maximum) maximum = peak;
   }
-  const peaks = new Uint8Array(barCount);
-  if (maximum === 0) return peaks;
-  for (let bar = 0; bar < barCount; bar++) {
-    peaks[bar] = Math.max(2, Math.round(rawPeaks[bar] / maximum * 255));
-  }
-  return peaks;
+  return rawPeaks;
 }
 
 function drawWaveform() {
@@ -100,12 +95,16 @@ function drawWaveform() {
   const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
   const playedUntil = duration > 0 ? Math.min(1, current / duration) * bounds.width : 0;
+  let maximumPeak = 0;
+  for (let i = 0; i < peaks.length; i++) {
+    if (Number.isFinite(peaks[i]) && peaks[i] > maximumPeak) maximumPeak = peaks[i];
+  }
   const step = bounds.width / peaks.length;
   const barWidth = Math.max(1, step * 0.58);
   for (let i = 0; i < peaks.length; i++) {
     const x = i * step + (step - barWidth) / 2;
-    const amplitude = peaks[i] / 255;
-    const barHeight = Math.max(2, amplitude * bounds.height * 0.86);
+    const amplitude = maximumPeak > 0 ? peaks[i] / maximumPeak : 0;
+    const barHeight = amplitude * bounds.height * 0.86;
     context.fillStyle = x + barWidth / 2 <= playedUntil ? '#ec456a' : '#623044';
     context.fillRect(x, (bounds.height - barHeight) / 2, barWidth, barHeight);
   }
@@ -184,15 +183,37 @@ function stopPreviewPlayback() {
   if (!els.resultAudio.paused) els.resultAudio.pause();
 }
 
+function setProcessingLock(locked) {
+  const controls = [
+    els.fileInput, els.removeFile, els.format, els.quality, els.mp3Mode,
+    els.targetLufs, els.targetDbfs, els.playerPlay, els.playerSeek,
+    els.playerMute, els.playerVolume, els.processAnother
+  ];
+  for (const control of controls) control.disabled = locked;
+  els.dropZone.setAttribute('aria-disabled', String(locked));
+  els.dropZone.tabIndex = locked ? -1 : 0;
+  els.processButton.disabled = locked || !selectedFile;
+  const workspace = document.querySelector('.workspace');
+  if (workspace) workspace.setAttribute('aria-busy', String(locked));
+  if (locked) {
+    stopPreviewPlayback();
+    els.resultAudio.pause();
+  } else {
+    updateQualityUI();
+    syncPlayerUI();
+  }
+}
+
 async function togglePlayback() {
   const audio = els.resultAudio;
-  if (!audio.src) return;
+  if (busy || !audio.src) return;
   if (audio.paused) {
     try {
       ensurePreviewAudioGraph();
       if (previewAudioContext && previewAudioContext.state === 'suspended') {
         await previewAudioContext.resume();
       }
+      if (busy || !audio.src) return;
       await audio.play();
     } catch {
       els.playerPlayText.textContent = 'Tap to play';
@@ -580,8 +601,9 @@ async function processSelectedFile() {
   try { settings = getSettings(); }
   catch (error) { setError(error.message); return; }
   busy = true;
-  els.processButton.disabled = true;
-  els.removeFile.disabled = true;
+  setProcessingLock(true);
+  els.resultAudio.pause();
+  els.resultPanel.hidden = true;
   els.processButtonText.textContent = 'Processing audio…';
   els.progressPanel.hidden = false;
   const baseName = 'audio-source';
@@ -758,8 +780,7 @@ async function processSelectedFile() {
       }
     }
     busy = false;
-    els.removeFile.disabled = false;
-    els.processButton.disabled = !selectedFile;
+    setProcessingLock(false);
     if (selectedFile && els.processButtonText.textContent !== 'Master created') els.processButtonText.textContent = 'Try processing again';
   }
 }
@@ -792,6 +813,13 @@ els.quality.addEventListener('input', () => {
   els.qualityValue.textContent = format === 'ogg' ? `Q${value}` : format === 'flac' ? `L${value}` : format === 'mp3' ? `V${value}` : `${value}k`;
 });
 els.playerPlay.addEventListener('click', togglePlayback);
+els.resultAudio.addEventListener('play', () => {
+  if (busy) {
+    els.resultAudio.pause();
+    els.resultAudio.currentTime = 0;
+  }
+  syncPlayerUI();
+});
 els.playerSeek.addEventListener('input', () => {
   const duration = els.resultAudio.duration;
   if (!Number.isFinite(duration) || duration <= 0) return;
