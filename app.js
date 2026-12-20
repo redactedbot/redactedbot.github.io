@@ -313,14 +313,15 @@ async function measureEncodedOutput(engine, outputName) {
     }
     const samplesBuffer = decodedBytes.buffer.slice(decodedBytes.byteOffset, decodedBytes.byteOffset + decodedBytes.byteLength);
     const samples = new Float32Array(samplesBuffer);
+    const sampleCount = samples.length;
     const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     try {
       const metrics = await waitForMeasurement(measurementWorker, samples, decodedSampleRate);
       return {
         ...metrics,
         sampleRate: decodedSampleRate,
-        durationSeconds: samples.length / decodedSampleRate,
-        sampleCount: samples.length,
+        durationSeconds: sampleCount / decodedSampleRate,
+        sampleCount,
       };
     } finally {
       measurementWorker.terminate();
