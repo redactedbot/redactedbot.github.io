@@ -644,6 +644,12 @@ select option { color: var(--text); background: #1a0810; }
   background: var(--accent);
 }
 
+.player-volume-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 10px;
+}
+
 .player-volume {
   display: flex;
   align-items: center;
@@ -744,4 +750,11 @@ audio {
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
   }
+}
+
+@supports (-webkit-touch-callout: none) {
+  .player-mute,
+  .player-volume-range { display: none; }
+  .player-volume { justify-content: flex-start; min-height: 18px; padding-top: 9px; }
+  .player-volume-label { color: var(--subtle); }
 }
