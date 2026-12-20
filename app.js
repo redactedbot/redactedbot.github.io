@@ -239,6 +239,51 @@ function bindFfmpegEvents(instance, onRate) {
   instance.on('progress', activeProgressHandler);
 }
 
+function waitForMeasurement(worker, samples, sampleRate) {
+  return new Promise((resolve, reject) => {
+    const onMessage = (event) => {
+      const message = event.data;
+      if (message.type === 'measured') { cleanup(); resolve(message.result); }
+      else if (message.type === 'error') { cleanup(); reject(new Error(message.message || 'Could not measure the encoded audio.')); }
+    };
+    const onError = (event) => { cleanup(); reject(new Error(event.message || 'Audio measurement worker failed.')); };
+    const cleanup = () => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    };
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.postMessage({ type: 'measure', samples: samples.buffer, sampleRate }, [samples.buffer]);
+  });
+}
+
+async function measureEncodedOutput(engine, outputName, sampleRate) {
+  const decodedName = 'level-check.f32';
+  try {
+    try { await engine.deleteFile(decodedName); } catch {}
+    const decodeCode = await engine.exec([
+      '-hide_banner', '-loglevel', 'error', '-i', outputName,
+      '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1',
+      '-ar', String(sampleRate), '-f', 'f32le', '-acodec', 'pcm_f32le', decodedName
+    ]);
+    if (decodeCode !== 0) throw new Error('The finished export could not be decoded for its level check.');
+    const decodedBytes = await engine.readFile(decodedName);
+    if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) {
+      throw new Error('The finished export returned incomplete data during its level check.');
+    }
+    const samplesBuffer = decodedBytes.buffer.slice(decodedBytes.byteOffset, decodedBytes.byteOffset + decodedBytes.byteLength);
+    const samples = new Float32Array(samplesBuffer);
+    const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
+    try {
+      return await waitForMeasurement(measurementWorker, samples, sampleRate);
+    } finally {
+      measurementWorker.terminate();
+    }
+  } finally {
+    try { await engine.deleteFile(decodedName); } catch {}
+  }
+}
+
 function outputConfig(settings) {
   const { format, quality } = settings;
   const extension = format;
@@ -300,6 +345,7 @@ async function processSelectedFile() {
   const inputName = `${baseName}.${fileExt}`;
   const rawName = 'decoded-source.f32';
   const masterName = 'master.f32';
+  const verifyName = 'level-check.f32';
   let worker = null;
   try {
     const engine = await ensureFFmpeg();
@@ -325,16 +371,53 @@ async function processSelectedFile() {
     worker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     activeWorker = worker;
     const processed = await waitForWorker(worker, samples, sourceRate, { format: settings.format, targetLufs: settings.targetLufs, targetDbfs: settings.targetDbfs });
+    worker.terminate();
+    worker = null;
+    activeWorker = null;
     samples = null;
+
+    // Keep one untouched copy of the processed master. Each correction pass
+    // starts from these samples so the file is never repeatedly lossy-encoded.
     const masteredSamples = new Float32Array(processed.samples);
-    await engine.writeFile(masterName, new Uint8Array(masteredSamples.buffer));
     const config = outputConfig(settings);
     const args = [...config.args];
     const sampleRateIndex = args.indexOf('44100');
     if (sampleRateIndex >= 0) args[sampleRateIndex] = String(processed.sampleRate);
-    setProgress('Encoding your master', 92, `Exporting ${settings.format.toUpperCase()} · ${processed.sampleRate.toLocaleString()} Hz`);
-    const encodeCode = await engine.exec(args);
-    if (encodeCode !== 0) throw new Error(`The ${settings.format.toUpperCase()} encoder did not finish successfully. Try another export format.`);
+
+    let gainCorrectionDb = 0;
+    let finalMetrics = null;
+    const maxLevelPasses = 4;
+    for (let pass = 0; pass < maxLevelPasses; pass++) {
+      const adjustedSamples = new Float32Array(masteredSamples.length);
+      const linearGain = 10 ** (gainCorrectionDb / 20);
+      for (let i = 0; i < masteredSamples.length; i++) adjustedSamples[i] = masteredSamples[i] * linearGain;
+
+      try { await engine.deleteFile(masterName); } catch {}
+      try { await engine.deleteFile(config.outputName); } catch {}
+      await engine.writeFile(masterName, new Uint8Array(adjustedSamples.buffer));
+      setProgress(
+        pass === 0 ? 'Encoding your master' : 'Matching exported levels',
+        92 + pass,
+        pass === 0
+          ? `Exporting ${settings.format.toUpperCase()} · ${processed.sampleRate.toLocaleString()} Hz`
+          : `Checking ${settings.format.toUpperCase()} decode and applying a level correction`
+      );
+      const encodeCode = await engine.exec(args);
+      if (encodeCode !== 0) throw new Error(`The ${settings.format.toUpperCase()} encoder did not finish successfully. Try another export format.`);
+
+      setProgress('Verifying exported levels', 96, `Measuring the decoded ${settings.format.toUpperCase()} file`);
+      finalMetrics = await measureEncodedOutput(engine, config.outputName, processed.sampleRate);
+
+      const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
+      const peakHeadroom = processed.ceiling == null ? Infinity : processed.ceiling - finalMetrics.measuredPeak;
+      const peakIsSafe = processed.ceiling == null || peakHeadroom >= -0.02;
+      if (Math.abs(loudnessError) <= 0.02 && peakIsSafe) break;
+
+      const correctionDb = Math.min(loudnessError, peakHeadroom);
+      if (pass === maxLevelPasses - 1 || Math.abs(correctionDb) < 0.01) break;
+      gainCorrectionDb += Math.max(-2, Math.min(2, correctionDb));
+    }
+
     const outputBytes = await engine.readFile(config.outputName);
     if (!(outputBytes instanceof Uint8Array) || !outputBytes.byteLength) throw new Error('The export completed without creating an output file.');
     const outputBlob = new Blob([outputBytes], { type: mimeFor(settings.format) });
@@ -346,12 +429,20 @@ async function processSelectedFile() {
     els.downloadLink.download = downloadName;
     els.resultAudio.src = currentOutputUrl;
     els.resultAudio.load();
-    els.resultLufs.textContent = `${processed.measuredLufs >= 0 ? '+' : ''}${processed.measuredLufs.toFixed(2)} LUFS`;
-    els.resultPeak.textContent = `${processed.measuredPeak.toFixed(2)} dBFS`;
+    els.resultLufs.textContent = `${finalMetrics.measuredLufs >= 0 ? '+' : ''}${finalMetrics.measuredLufs.toFixed(2)} LUFS`;
+    els.resultPeak.textContent = `${finalMetrics.measuredPeak.toFixed(2)} dBFS`;
     els.resultRate.textContent = `${processed.sampleRate.toLocaleString()} Hz`;
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
-    setProgress('Finished', 100, `${downloadName} · ${humanBytes(outputBlob.size)} · ${formatDuration(processed.duration)}`);
+
+    const loudnessMiss = Math.abs(settings.targetLufs - finalMetrics.measuredLufs);
+    const ceilingLimited = processed.ceiling != null
+      && finalMetrics.measuredPeak >= processed.ceiling - 0.05
+      && settings.targetLufs - finalMetrics.measuredLufs > 0.05;
+    const completionDetail = ceilingLimited
+      ? `${downloadName} · peak limit reached, so the LUFS target could not be raised further · ${humanBytes(outputBlob.size)}`
+      : `${downloadName} · decoded export measured · ${humanBytes(outputBlob.size)} · ${formatDuration(processed.duration)}`;
+    setProgress('Finished', 100, completionDetail);
     els.processButtonText.textContent = 'Master created';
   } catch (error) {
     console.error(error);
@@ -361,7 +452,7 @@ async function processSelectedFile() {
     try { if (worker) worker.terminate(); } catch {}
     activeWorker = null;
     if (ffmpeg) {
-      for (const filename of [inputName, rawName, masterName, `mastered-audio.${settings.format}`]) {
+      for (const filename of [inputName, rawName, masterName, verifyName, `mastered-audio.${settings.format}`]) {
         try { await ffmpeg.deleteFile(filename); } catch {}
       }
     }
@@ -371,7 +462,6 @@ async function processSelectedFile() {
     if (selectedFile && els.processButtonText.textContent !== 'Master created') els.processButtonText.textContent = 'Try processing again';
   }
 }
-
 els.fileInput.addEventListener('change', (event) => updateFile(event.target.files?.[0]));
 els.dropZone.addEventListener('click', () => { if (!busy) els.fileInput.click(); });
 els.dropZone.addEventListener('keydown', (event) => {
