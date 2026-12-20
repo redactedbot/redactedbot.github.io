@@ -16,7 +16,7 @@
 
     <main>
       <section class="workspace" aria-label="Audio processing">
-        <div class="section-heading"><h2>Audio file</h2><span class="section-index">01</span></div>
+        <div class="section-heading"><h2>Audio file</h2></div>
 
         <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Choose or drop an audio file">
           <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus" hidden>
@@ -39,7 +39,7 @@
           <button id="removeFile" class="icon-button" type="button" aria-label="Remove selected file" title="Remove file">×</button>
         </div>
 
-        <div class="section-heading settings-heading"><h2>Export settings</h2><span class="section-index">02</span></div>
+        <div class="section-heading settings-heading"><h2>Export settings</h2></div>
         <div class="settings-grid">
           <div class="setting-card format-card">
             <label class="field-label" for="format">Format</label>
@@ -93,7 +93,6 @@
 
         <button id="processButton" class="process-button" type="button" disabled>
           <span id="processButtonText">Choose a file to begin</span>
-          <span class="button-arrow" aria-hidden="true">↗</span>
         </button>
 
         <div id="progressPanel" class="progress-panel" hidden aria-live="polite">
@@ -108,7 +107,7 @@
 
         <section id="resultPanel" class="result-panel" hidden aria-live="polite">
           <div class="result-heading">
-            <div><div class="section-kicker">03 / COMPLETE</div><h2>Finished</h2></div>
+            <div><h2>Finished</h2></div>
             <span id="resultStatus" class="complete-pill"><span></span><span id="resultStatusText">Targets verified</span></span>
           </div>
           <div class="result-stats">
@@ -122,17 +121,6 @@
             <div><span>Mix profile</span><strong id="resultProfile">—</strong></div>
           </div>
           <p id="resultNote" class="result-note" aria-live="polite"></p>
-          <figure class="waveform-card">
-            <div class="waveform-heading">
-              <div>
-                <strong>Waveform preview</strong>
-                <span>Source audio · peak and average amplitude</span>
-              </div>
-              <span class="waveform-static">STATIC IMAGE</span>
-            </div>
-            <canvas id="waveformCanvas" width="1920" height="660" role="img" draggable="false" aria-label="Audio waveform preview showing the peak envelope in deep blue and average absolute amplitude in violet."></canvas>
-            <figcaption class="waveform-caption">Computed from the decoded source samples. The dark layer shows each time bucket's highest absolute sample; the violet layer shows its mean absolute amplitude. No waveform download is provided.</figcaption>
-          </figure>
           <audio id="resultAudio" controls preload="metadata"></audio>
           <div class="result-actions">
             <a id="downloadLink" class="download-button" href="#" download>
