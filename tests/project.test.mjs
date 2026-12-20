@@ -73,7 +73,7 @@ test('page keeps the dark-crimson palette and includes an exported-audio wavefor
   assert.match(css, /--page: #090407/);
   assert.match(css, /--accent: #d72e54/);
   assert.match(html, /id="waveformCanvas" class="waveform-canvas"/);
-  assert.match(app, /function createWaveformPeaks\(samples, maximumBars = 720\)/);
+  assert.match(app, /import \{ createWaveformPeaks \} from '\.\/waveform\.js'/);
   assert.match(app, /const waveformPeaks = createWaveformPeaks\(samples\)/);
   assert.match(app, /function drawWaveform\(\)/);
   assert.match(css, /\.waveform-canvas\s*\{/);
@@ -106,7 +106,7 @@ test('processing locks every editing and playback control until processing ends'
 test('waveform is derived from decoded export samples and drawn at physical-pixel resolution', async () => {
   const app = await read('app.js');
   const waveform = await read('waveform.js');
-  assert.match(app, /import \\{ createWaveformPeaks \\} from '\\.\\/waveform\\.js'/);
+  assert.match(app, /import \{ createWaveformPeaks \} from '\.\/waveform\.js'/);
   assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
   assert.ok(app.includes('const pixelWidth = Math.max(1, Math.round(bounds.width * scale))'));
   assert.ok(app.includes('const firstPeak = Math.floor(x * peakCount / pixelWidth)'));
