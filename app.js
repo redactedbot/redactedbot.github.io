@@ -1,0 +1,407 @@
+const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), removeFile: $('removeFile'),
+  format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
+  targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
+  progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+};
+
+let selectedFile = null;
+let ffmpeg = null;
+let ffmpegPromise = null;
+let ffmpegCoreBlobURLs = [];
+let currentOutputUrl = null;
+let activeWorker = null;
+let activeLogHandler = null;
+let activeProgressHandler = null;
+let busy = false;
+
+$('year').textContent = String(new Date().getFullYear());
+
+function humanBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+function formatDuration(seconds) {
+  const total = Math.max(0, Math.floor(seconds || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}` : `${minutes}:${String(secs).padStart(2, '0')}`;
+}
+
+function setError(message) {
+  els.errorMessage.textContent = message;
+  els.errorPanel.hidden = false;
+}
+
+function clearError() {
+  els.errorPanel.hidden = true;
+  els.errorMessage.textContent = '';
+}
+
+function setProgress(stage, percent, detail = '') {
+  const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+  els.progressPanel.hidden = false;
+  els.progressStage.textContent = stage;
+  els.progressPercent.textContent = `${safePercent}%`;
+  els.progressBar.style.width = `${safePercent}%`;
+  els.progressDetail.textContent = detail;
+}
+
+function updateFile(file) {
+  if (!file) return;
+  clearError();
+  if (busy) return;
+  const supported = /\.(mp3|wav|flac|ogg|m4a|aac|wma|opus)$/i.test(file.name);
+  if (!file.type.startsWith('audio/') && !supported) {
+    setError('Choose a supported audio file: MP3, WAV, FLAC, OGG, M4A, AAC, WMA or Opus.');
+    return;
+  }
+  if (currentOutputUrl) {
+    URL.revokeObjectURL(currentOutputUrl);
+    currentOutputUrl = null;
+  }
+  els.resultAudio.removeAttribute('src');
+  els.resultAudio.load();
+  els.downloadLink.removeAttribute('href');
+  selectedFile = file;
+  els.fileName.textContent = file.name;
+  els.fileMeta.textContent = `${humanBytes(file.size)} · ${file.type || 'Audio file'}`;
+  els.selectedFile.hidden = false;
+  els.dropZone.hidden = true;
+  els.processButton.disabled = false;
+  els.processButtonText.textContent = 'Process audio';
+  els.resultPanel.hidden = true;
+  els.progressPanel.hidden = true;
+}
+
+function resetFileSelection() {
+  if (busy) return;
+  selectedFile = null;
+  els.fileInput.value = '';
+  els.selectedFile.hidden = true;
+  els.dropZone.hidden = false;
+  els.processButton.disabled = true;
+  els.processButtonText.textContent = 'Choose an audio file to begin';
+  els.progressPanel.hidden = true;
+  els.resultPanel.hidden = true;
+  clearError();
+  if (currentOutputUrl) {
+    URL.revokeObjectURL(currentOutputUrl);
+    currentOutputUrl = null;
+  }
+  els.resultAudio.removeAttribute('src');
+  els.resultAudio.load();
+  els.downloadLink.removeAttribute('href');
+}
+
+function updateQualityUI() {
+  const format = els.format.value;
+  const configs = {
+    ogg: { min: -1, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale −1 to 10 · Default Q6', help: 'Higher values use more bits for better quality.' },
+    wav: { fixed: true, description: 'Lossless · 32-bit floating-point PCM', help: 'WAV exports full-precision floating-point audio. There is no quality slider.' },
+    flac: { min: 0, max: 12, step: 1, value: 5, label: 'Compression level', description: 'Lossless · 24-bit audio · Compression 0 to 12', help: 'Higher levels make smaller files and take longer to encode; audio quality is unchanged.' },
+    mp3: { min: 0, max: 9, step: 1, value: 2, label: 'MP3 VBR quality', description: 'Lossy · VBR quality 0 to 9, or 320 kbps CBR', help: 'VBR 0 is highest quality; VBR 9 prioritizes smaller files. CBR can be set to 320 kbps.' },
+    m4a: { min: 64, max: 320, step: 16, value: 192, label: 'AAC bitrate', description: 'Lossy · AAC bitrate 64 to 320 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' },
+    opus: { min: 32, max: 256, step: 8, value: 128, label: 'Opus bitrate', description: 'Lossy · Opus bitrate 32 to 256 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' }
+  };
+  const config = configs[format];
+  els.formatDescription.textContent = config.description;
+  els.qualityCard.classList.toggle('disabled', Boolean(config.fixed));
+  els.qualityControl.hidden = Boolean(config.fixed) || format === 'mp3' && els.mp3Mode.value === '320';
+  els.mp3ModeWrap.hidden = format !== 'mp3';
+  els.quality.disabled = Boolean(config.fixed) || (format === 'mp3' && els.mp3Mode.value === '320');
+  els.qualityHelp.textContent = config.help;
+  if (config.fixed) {
+    els.quality.min = 0; els.quality.max = 0; els.quality.step = 1; els.quality.value = 0;
+    els.qualityValue.textContent = '—';
+  } else {
+    els.quality.min = String(config.min); els.quality.max = String(config.max); els.quality.step = String(config.step);
+    els.quality.value = String(config.value);
+    els.qualityValue.textContent = format === 'ogg' ? `Q${config.value}` : format === 'flac' ? `L${config.value}` : format === 'mp3' ? `V${config.value}` : `${config.value}k`;
+  }
+  updateCeilingHelp();
+}
+
+function updateCeilingHelp() {
+  const format = els.format.value;
+  if (['ogg', 'wav', 'opus'].includes(format)) {
+    els.ceilingHelp.textContent = 'Leave blank to preserve floating-point headroom; enter a value to limit peaks.';
+  } else {
+    els.ceilingHelp.textContent = 'Leave blank to use the automatic −0.1 dBFS ceiling for this format.';
+  }
+}
+
+function getSettings() {
+  const format = els.format.value;
+  const quality = Number(els.quality.value);
+  let qualityValue = quality;
+  if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
+  if (!Number.isFinite(Number(els.targetLufs.value)) || els.targetLufs.value.trim() === '') throw new Error('Enter a target loudness between −30 and +20 LUFS.');
+  const targetLufs = Number(els.targetLufs.value);
+  if (targetLufs < -30 || targetLufs > 20) throw new Error('Target loudness must be between −30 and +20 LUFS.');
+  const targetDbfs = els.targetDbfs.value.trim();
+  if (targetDbfs !== '' && (!Number.isFinite(Number(targetDbfs)) || Number(targetDbfs) < -30 || Number(targetDbfs) > 30)) throw new Error('Peak ceiling must be between −30 and +30 dBFS.');
+  return { format, quality: qualityValue, targetLufs, targetDbfs };
+}
+
+async function fetchAsBlobURL(url, mime) {
+  const response = await fetch(url, { cache: 'force-cache' });
+  if (!response.ok) throw new Error(`Could not load the audio engine (${response.status}). Check your connection and try again.`);
+  const buffer = await response.arrayBuffer();
+  const blobURL = URL.createObjectURL(new Blob([buffer], { type: mime }));
+  ffmpegCoreBlobURLs.push(blobURL);
+  return blobURL;
+}
+
+class FFmpegBrowserClient {
+  constructor() {
+    this.worker = new Worker(new URL('./ffmpeg-worker.js', import.meta.url), { type: 'module' });
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = { log: new Set(), progress: new Set() };
+    this.worker.onmessage = ({ data }) => {
+      if (data.type === 'log' || data.type === 'progress') {
+        for (const callback of this.listeners[data.type]) callback(data.data);
+        return;
+      }
+      const pending = this.pending.get(data.id);
+      if (!pending) return;
+      this.pending.delete(data.id);
+      if (data.type === 'error') pending.reject(new Error(data.data || 'FFmpeg worker error.'));
+      else pending.resolve(data.data);
+    };
+    this.worker.onerror = (event) => {
+      for (const pending of this.pending.values()) pending.reject(new Error(event.message || 'FFmpeg worker failed.'));
+      this.pending.clear();
+    };
+  }
+
+  request(type, data = {}, transfer = []) {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      this.pending.set(id, { resolve, reject });
+      this.worker.postMessage({ id, type, data }, transfer);
+    });
+  }
+
+  on(event, callback) { this.listeners[event]?.add(callback); }
+  off(event, callback) { this.listeners[event]?.delete(callback); }
+  load(config) { return this.request('load', config); }
+  exec(args, timeout = -1) { return this.request('exec', { args, timeout }); }
+  writeFile(path, data) { return this.request('writeFile', { path, data }, data instanceof Uint8Array ? [data.buffer] : []); }
+  readFile(path, encoding = 'binary') { return this.request('readFile', { path, encoding }); }
+  deleteFile(path) { return this.request('deleteFile', { path }); }
+  terminate() {
+    for (const pending of this.pending.values()) pending.reject(new Error('FFmpeg worker terminated.'));
+    this.pending.clear();
+    this.worker.terminate();
+  }
+}
+
+async function ensureFFmpeg() {
+  if (ffmpeg) return ffmpeg;
+  if (ffmpegPromise) return ffmpegPromise;
+  ffmpegPromise = (async () => {
+    setProgress('Loading audio engine', 2, 'Downloading the browser-based audio engine the first time it is used');
+    const coreURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.js`, 'text/javascript');
+    const wasmURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm');
+    const instance = new FFmpegBrowserClient();
+    await instance.load({ coreURL, wasmURL });
+    ffmpeg = instance;
+    return instance;
+  })();
+  try { return await ffmpegPromise; }
+  catch (error) { ffmpegPromise = null; throw error; }
+}
+function bindFfmpegEvents(instance, onRate) {
+  if (activeLogHandler) instance.off('log', activeLogHandler);
+  if (activeProgressHandler) instance.off('progress', activeProgressHandler);
+  activeLogHandler = ({ message }) => {
+    const match = String(message || '').match(/\b(\d{4,6})\s*Hz\b/i);
+    if (match && onRate) onRate(Number(match[1]));
+  };
+  activeProgressHandler = ({ progress }) => {
+    if (busy && Number.isFinite(progress)) {
+      const pct = 92 + Math.max(0, Math.min(1, progress)) * 7;
+      setProgress('Encoding your master', pct, 'Writing the selected export format');
+    }
+  };
+  instance.on('log', activeLogHandler);
+  instance.on('progress', activeProgressHandler);
+}
+
+function outputConfig(settings) {
+  const { format, quality } = settings;
+  const extension = format;
+  const outputName = `mastered-audio.${extension}`;
+  const args = ['-hide_banner', '-loglevel', 'error', '-f', 'f32le', '-ar', '44100', '-ac', '1'];
+  // The sample rate is inserted by the caller before the raw input is opened.
+  args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
+  if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
+  else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
+  else if (format === 'flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(Math.round(quality)));
+  else if (format === 'mp3') {
+    args.push('-c:a', 'libmp3lame');
+    if (quality > 10) args.push('-b:a', `${Math.round(quality)}k`);
+    else args.push('-q:a', String(Math.round(quality)));
+  } else if (format === 'm4a') args.push('-c:a', 'aac', '-b:a', `${Math.round(quality)}k`, '-movflags', '+faststart');
+  else if (format === 'opus') args.push('-c:a', 'libopus', '-b:a', `${Math.round(quality)}k`);
+  else throw new Error('That export format is not supported.');
+  args.push(outputName);
+  return { args, outputName };
+}
+
+function mimeFor(format) {
+  return ({ ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', mp3: 'audio/mpeg', m4a: 'audio/mp4', opus: 'audio/ogg' })[format] || 'application/octet-stream';
+}
+
+function waitForWorker(worker, samples, sourceRate, settings) {
+  return new Promise((resolve, reject) => {
+    const onMessage = (event) => {
+      const message = event.data;
+      if (message.type === 'progress') setProgress(message.stage, message.percent, message.detail);
+      else if (message.type === 'complete') { cleanup(); resolve(message.result); }
+      else if (message.type === 'error') { cleanup(); reject(new Error(message.message)); }
+    };
+    const onError = (event) => { cleanup(); reject(new Error(event.message || 'Audio processing worker failed.')); };
+    const cleanup = () => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    };
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.postMessage({ type: 'process', samples: samples.buffer, sourceRate, settings }, [samples.buffer]);
+  });
+}
+
+async function processSelectedFile() {
+  if (!selectedFile || busy) return;
+  clearError();
+  els.resultPanel.hidden = true;
+  let settings;
+  try { settings = getSettings(); }
+  catch (error) { setError(error.message); return; }
+  busy = true;
+  els.processButton.disabled = true;
+  els.removeFile.disabled = true;
+  els.processButtonText.textContent = 'Processing audio…';
+  els.progressPanel.hidden = false;
+  const baseName = 'audio-source';
+  const fileExt = (selectedFile.name.match(/\.([a-z0-9]+)$/i)?.[1] || 'audio').toLowerCase().replace(/[^a-z0-9]/g, '') || 'audio';
+  const inputName = `${baseName}.${fileExt}`;
+  const rawName = 'decoded-source.f32';
+  const masterName = 'master.f32';
+  let worker = null;
+  try {
+    const engine = await ensureFFmpeg();
+    let sourceRate = null;
+    bindFfmpegEvents(engine, (rate) => { if (!sourceRate && rate >= 8000 && rate <= 384000) sourceRate = rate; });
+    setProgress('Reading source audio', 7, `${selectedFile.name} · ${humanBytes(selectedFile.size)}`);
+    const fileBytes = new Uint8Array(await selectedFile.arrayBuffer());
+    await engine.writeFile(inputName, fileBytes);
+    setProgress('Decoding audio', 9, 'Reading the complete audio track into local memory');
+    const decodeCode = await engine.exec([
+      '-hide_banner', '-loglevel', 'info', '-i', inputName,
+      '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1',
+      '-f', 'f32le', '-acodec', 'pcm_f32le', rawName
+    ]);
+    if (decodeCode !== 0) throw new Error('The audio file could not be decoded. Try a standard MP3, WAV, FLAC, OGG, M4A or AAC file.');
+    if (!sourceRate) throw new Error('The source sample rate could not be read from the file.');
+    const decodedBytes = await engine.readFile(rawName);
+    if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) throw new Error('The decoded audio data is empty or incomplete.');
+    const samplesBuffer = decodedBytes.buffer.slice(decodedBytes.byteOffset, decodedBytes.byteOffset + decodedBytes.byteLength);
+    let samples = new Float32Array(samplesBuffer);
+    if (!samples.length) throw new Error('The audio track contains no samples.');
+    setProgress('Starting adaptive processing', 12, `${formatDuration(samples.length / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
+    worker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
+    activeWorker = worker;
+    const processed = await waitForWorker(worker, samples, sourceRate, { format: settings.format, targetLufs: settings.targetLufs, targetDbfs: settings.targetDbfs });
+    samples = null;
+    const masteredSamples = new Float32Array(processed.samples);
+    await engine.writeFile(masterName, new Uint8Array(masteredSamples.buffer));
+    const config = outputConfig(settings);
+    const args = [...config.args];
+    const sampleRateIndex = args.indexOf('44100');
+    if (sampleRateIndex >= 0) args[sampleRateIndex] = String(processed.sampleRate);
+    setProgress('Encoding your master', 92, `Exporting ${settings.format.toUpperCase()} · ${processed.sampleRate.toLocaleString()} Hz`);
+    const encodeCode = await engine.exec(args);
+    if (encodeCode !== 0) throw new Error(`The ${settings.format.toUpperCase()} encoder did not finish successfully. Try another export format.`);
+    const outputBytes = await engine.readFile(config.outputName);
+    if (!(outputBytes instanceof Uint8Array) || !outputBytes.byteLength) throw new Error('The export completed without creating an output file.');
+    const outputBlob = new Blob([outputBytes], { type: mimeFor(settings.format) });
+    if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
+    currentOutputUrl = URL.createObjectURL(outputBlob);
+    const originalStem = selectedFile.name.replace(/\.[^.]+$/, '') || 'audio';
+    const downloadName = `${originalStem}_mastered.${settings.format}`;
+    els.downloadLink.href = currentOutputUrl;
+    els.downloadLink.download = downloadName;
+    els.resultAudio.src = currentOutputUrl;
+    els.resultAudio.load();
+    els.resultLufs.textContent = `${processed.measuredLufs >= 0 ? '+' : ''}${processed.measuredLufs.toFixed(2)} LUFS`;
+    els.resultPeak.textContent = `${processed.measuredPeak.toFixed(2)} dBFS`;
+    els.resultRate.textContent = `${processed.sampleRate.toLocaleString()} Hz`;
+    els.resultProfile.textContent = processed.profile;
+    els.resultPanel.hidden = false;
+    setProgress('Finished', 100, `${downloadName} · ${humanBytes(outputBlob.size)} · ${formatDuration(processed.duration)}`);
+    els.processButtonText.textContent = 'Master created';
+  } catch (error) {
+    console.error(error);
+    setError(error?.message || 'Something went wrong while processing this file.');
+    els.progressPanel.hidden = true;
+  } finally {
+    try { if (worker) worker.terminate(); } catch {}
+    activeWorker = null;
+    if (ffmpeg) {
+      for (const filename of [inputName, rawName, masterName, `mastered-audio.${settings.format}`]) {
+        try { await ffmpeg.deleteFile(filename); } catch {}
+      }
+    }
+    busy = false;
+    els.removeFile.disabled = false;
+    els.processButton.disabled = !selectedFile;
+    if (selectedFile && els.processButtonText.textContent !== 'Master created') els.processButtonText.textContent = 'Try processing again';
+  }
+}
+
+els.fileInput.addEventListener('change', (event) => updateFile(event.target.files?.[0]));
+els.dropZone.addEventListener('click', () => { if (!busy) els.fileInput.click(); });
+els.dropZone.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!busy) els.fileInput.click(); }
+});
+for (const type of ['dragenter', 'dragover']) els.dropZone.addEventListener(type, (event) => { event.preventDefault(); if (!busy) els.dropZone.classList.add('dragging'); });
+for (const type of ['dragleave', 'drop']) els.dropZone.addEventListener(type, (event) => { event.preventDefault(); els.dropZone.classList.remove('dragging'); });
+els.dropZone.addEventListener('drop', (event) => {
+  const file = event.dataTransfer?.files?.[0];
+  if (file && (file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|wma|opus)$/i.test(file.name))) updateFile(file);
+  else if (file) setError('Choose a supported audio file.');
+});
+els.removeFile.addEventListener('click', resetFileSelection);
+els.processAnother.addEventListener('click', resetFileSelection);
+els.format.addEventListener('change', updateQualityUI);
+els.mp3Mode.addEventListener('change', updateQualityUI);
+els.quality.addEventListener('input', () => {
+  const format = els.format.value, value = Number(els.quality.value);
+  els.qualityValue.textContent = format === 'ogg' ? `Q${value}` : format === 'flac' ? `L${value}` : format === 'mp3' ? `V${value}` : `${value}k`;
+});
+els.processButton.addEventListener('click', processSelectedFile);
+
+updateQualityUI();
+
+window.addEventListener('pagehide', () => {
+  if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
+  if (activeWorker) activeWorker.terminate();
+  if (ffmpeg) {
+    try { ffmpeg.terminate(); } catch {}
+  }
+  for (const url of ffmpegCoreBlobURLs) URL.revokeObjectURL(url);
+  ffmpegCoreBlobURLs = [];
+});

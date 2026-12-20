@@ -1,0 +1,8 @@
+{
+  "name": "audioproc-studio-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check app.js && node --check processor.js && node --check ffmpeg-worker.js"
+  }
+}
