@@ -9,6 +9,7 @@ const required = [
   'media-input.js',
   'ffmpeg-worker.js',
   'waveform.js',
+  'silence.js',
   'vercel.json',
   'docs/vercel-deployment.md',
   'assets/manifest.webmanifest',
@@ -32,6 +33,7 @@ const required = [
   '.github/dependabot.yml',
   'docs/ios-compatibility.md',
   'tests/audio-math.test.mjs',
+  'tests/silence.test.mjs',
   'tests/media-input.test.mjs',
   'tests/project.test.mjs'
 ];
