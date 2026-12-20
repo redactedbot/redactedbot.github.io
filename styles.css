@@ -311,6 +311,64 @@ select option { color: var(--text); background: #260e17; }
 .complete-pill.warning > span:first-child { background: #ffbf72; box-shadow: 0 0 10px rgba(255,191,114,.4); }
 .result-note { margin: -5px 0 13px; color: #c5aeb5; font-size: 10px; line-height: 1.55; }
 .result-note:empty { display: none; }
+.waveform-card {
+  margin: 14px 0 16px;
+  padding: 13px;
+  border: 1px solid rgba(150, 151, 255, .22);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(83, 83, 176, .10), rgba(13, 12, 25, .70));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055);
+}
+.waveform-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.waveform-heading > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.waveform-heading strong {
+  color: #f0efff;
+  font-size: 12px;
+  font-weight: 680;
+}
+.waveform-heading > div span {
+  color: #a6a4c8;
+  font-size: 9px;
+}
+.waveform-static {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border: 1px solid rgba(150, 151, 255, .23);
+  border-radius: 999px;
+  color: #c4c4ff;
+  background: rgba(50, 50, 200, .14);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+#waveformCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1920 / 660;
+  border: 1px solid rgba(150, 151, 255, .16);
+  border-radius: 9px;
+  background: #080811;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.waveform-caption {
+  margin-top: 9px;
+  color: #9998b8;
+  font-size: 9px;
+  line-height: 1.55;
+}
 .result-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
 .result-stats div { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid rgba(255, 159, 180, .14); border-radius: 11px; background: rgba(15, 5, 10, .4); }
 .result-stats span { color: #b999a2; font-size: 9px; line-height: 1.3; }
