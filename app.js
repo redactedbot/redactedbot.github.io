@@ -280,16 +280,31 @@ function waitForMeasurement(worker, samples, sampleRate) {
   });
 }
 
-async function measureEncodedOutput(engine, outputName, sampleRate) {
+async function measureEncodedOutput(engine, outputName) {
   const decodedName = 'level-check.f32';
+  let decodedSampleRate = null;
+  const captureSampleRate = ({ message }) => {
+    const match = String(message || '').match(/Audio:.*?\\b(\\d{4,6})\\s*Hz\\b/i);
+    if (match) {
+      const rate = Number(match[1]);
+      if (rate >= 8000 && rate <= 384000) decodedSampleRate = rate;
+    }
+  };
   try {
     try { await engine.deleteFile(decodedName); } catch {}
-    const decodeCode = await engine.exec([
-      '-hide_banner', '-loglevel', 'error', '-i', outputName,
-      '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1',
-      '-ar', String(sampleRate), '-f', 'f32le', '-acodec', 'pcm_f32le', decodedName
-    ]);
+    engine.on('log', captureSampleRate);
+    let decodeCode;
+    try {
+      decodeCode = await engine.exec([
+        '-hide_banner', '-loglevel', 'info', '-i', outputName,
+        '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1',
+        '-f', 'f32le', '-acodec', 'pcm_f32le', decodedName
+      ]);
+    } finally {
+      engine.off('log', captureSampleRate);
+    }
     if (decodeCode !== 0) throw new Error('The finished export could not be decoded for its level check.');
+    if (!decodedSampleRate) throw new Error('The decoded export sample rate could not be identified.');
     const decodedBytes = await engine.readFile(decodedName);
     if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) {
       throw new Error('The finished export returned incomplete data during its level check.');
@@ -298,11 +313,13 @@ async function measureEncodedOutput(engine, outputName, sampleRate) {
     const samples = new Float32Array(samplesBuffer);
     const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     try {
-      return await waitForMeasurement(measurementWorker, samples, sampleRate);
+      const metrics = await waitForMeasurement(measurementWorker, samples, decodedSampleRate);
+      return { ...metrics, sampleRate: decodedSampleRate };
     } finally {
       measurementWorker.terminate();
     }
   } finally {
+    engine.off('log', captureSampleRate);
     try { await engine.deleteFile(decodedName); } catch {}
   }
 }
@@ -429,7 +446,7 @@ async function processSelectedFile() {
       if (encodeCode !== 0) throw new Error(`The ${settings.format.toUpperCase()} encoder did not finish successfully. Try another export format.`);
 
       setProgress('Verifying exported levels', 96, `Measuring the decoded ${settings.format.toUpperCase()} file`);
-      finalMetrics = await measureEncodedOutput(engine, config.outputName, processed.sampleRate);
+      finalMetrics = await measureEncodedOutput(engine, config.outputName);
 
       const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
       const peakHeadroom = processed.ceiling == null ? Infinity : processed.ceiling - finalMetrics.measuredPeak;
@@ -456,7 +473,7 @@ async function processSelectedFile() {
     els.resultPeak.textContent = `${finalMetrics.measuredPeak.toFixed(2)} dBFS`;
     els.resultRms.textContent = `${finalMetrics.measuredRms.toFixed(2)} dBFS`;
     els.resultCrest.textContent = `${finalMetrics.crestFactor.toFixed(2)} dB`;
-    els.resultRate.textContent = `${processed.sampleRate.toLocaleString()} Hz`;
+    els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
 
