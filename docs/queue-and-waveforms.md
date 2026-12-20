@@ -1,19 +1,25 @@
 # File queue and waveforms
 
-The selected-file queue represents the order in which source audio is combined. The displayed waveform is a visual summary of decoded sample peaks, not a spectrogram or a loudness meter.
+The selected-file queue represents the order in which source audio is combined. Each queue waveform is generated from decoded audio samples and displays the minimum and maximum sample value in each time segment.
 
-## Expected behavior
+## Queue behavior
 
-- Adding a supported file places it in the queue.
-- Each queue entry represents one source file.
-- Reordering changes the processing order.
-- Removing an entry excludes it from the combined output.
-- The combined export uses the queue order captured when processing begins.
+- Each supported file becomes one ordered queue item.
+- Dragging a queue item changes the processing order.
+- The up and down controls provide precise keyboard and touch alternatives.
+- Removing an item excludes it from the combined export.
+- The processing operation snapshots the current queue before decoding begins.
 
-## Waveform interpretation
+## Waveform behavior
 
-Each bar represents a time segment. The upper and lower edges represent the maximum and minimum sample values in that segment. This preserves positive and negative peaks and is more informative than drawing only average amplitude.
+Queue previews use the browser audio decoder when it supports the file. FFmpeg WebAssembly is used as a fallback for containers and codecs the browser cannot decode directly. Both paths create signed minimum/maximum sample envelopes, including all decoded channels where available.
 
-## Limitations
+The exported waveform is generated from the decoded encoded output, not estimated from the source or from the mastering settings. The renderer maps sample ranges to physical canvas pixels and highlights the played portion.
 
-Waveform previews require decoding and memory. They do not identify vocals, instruments, musical notes, or frequency content. A waveform that looks visually large does not necessarily sound louder.
+A waveform is an amplitude display. It is not a spectrogram, loudness meter, vocal detector, or frequency analyzer.
+
+## Combined-track boundaries
+
+When multiple files are combined, sustained near-silence is trimmed only at the edges that meet another track. The first file's beginning and final file's ending are preserved. Internal pauses and quiet sections are retained. The detector uses 10 ms RMS frames, a −60 dBFS threshold, and an 80 ms minimum boundary duration. Entirely quiet or very quiet files are not deleted.
+
+The tracks are then placed directly next to each other in queue order. No artificial gap is inserted between them.
