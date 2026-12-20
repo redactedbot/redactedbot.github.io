@@ -130,6 +130,17 @@
             <div><span>Mix profile</span><strong id="resultProfile">—</strong></div>
           </div>
           <p id="resultNote" class="result-note" aria-live="polite"></p>
+          <figure class="waveform-card">
+            <div class="waveform-heading">
+              <div>
+                <strong>Waveform preview</strong>
+                <span>Source audio · peak and average amplitude</span>
+              </div>
+              <span class="waveform-static">STATIC IMAGE</span>
+            </div>
+            <canvas id="waveformCanvas" width="1920" height="660" role="img" draggable="false" aria-label="Audio waveform preview showing the peak envelope in deep blue and average absolute amplitude in violet."></canvas>
+            <figcaption class="waveform-caption">Computed from the decoded source samples. The dark layer shows each time bucket's highest absolute sample; the violet layer shows its mean absolute amplitude. No waveform download is provided.</figcaption>
+          </figure>
           <audio id="resultAudio" controls preload="metadata"></audio>
           <div class="result-actions">
             <a id="downloadLink" class="download-button" href="#" download>
