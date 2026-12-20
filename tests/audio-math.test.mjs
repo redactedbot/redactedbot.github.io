@@ -76,6 +76,26 @@ test('basic sample helpers return exact known results', () => {
   assert.equal(percentile(new Float32Array([5, 1, 3, 2, 4]), 1), 5);
 });
 
+test('percentile quickselect matches a sorted reference over deterministic data', () => {
+  let seed = 0x5eed1234;
+  const random = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const probabilities = [0, 0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1];
+  for (let length = 1; length <= 128; length++) {
+    const values = Float32Array.from({ length }, () => Math.floor(random() * 31) - 15);
+    const sorted = [...values].sort((a, b) => a - b);
+    for (const probability of probabilities) {
+      const expected = sorted[Math.floor((length - 1) * probability)];
+      assert.equal(percentile(values, probability), expected,
+        `length=${length}, p=${probability}`);
+    }
+  }
+});
+
+
+
 test('positive dBFS peak ceilings are rejected before DSP begins', async () => {
   await assert.rejects(
     processAudio(new Float32Array([0.1]), 44100, {
