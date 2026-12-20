@@ -159,7 +159,8 @@ test('automatic tonal EQ is applied and shown in the export results', async () =
   assert.match(processor, /function analyzeProfile/);
   assert.match(processor, /estimateTonalCorrections/);
   assert.match(processor, /applyTonalCorrections/);
-  assert.match(architecture, /aggregate mix/);
+  assert.match(architecture, /aggregate tonal profile/);
+  assert.match(architecture, /combined mono mix/);
   assert.match(architecture, /cannot identify or independently equalize vocal and instrumental stems/);
 });
 
