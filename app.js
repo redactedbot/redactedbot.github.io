@@ -8,7 +8,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -36,6 +36,43 @@ function formatDuration(seconds) {
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}` : `${minutes}:${String(secs).padStart(2, '0')}`;
+}
+
+function syncPlayerUI() {
+  const audio = els.resultAudio;
+  const hasSource = Boolean(audio.currentSrc || audio.src);
+  const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+  const current = Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : 0;
+  const fraction = duration > 0 ? Math.min(1, current / duration) : 0;
+
+  els.playerPlay.disabled = !hasSource;
+  els.playerSeek.disabled = !hasSource || duration <= 0;
+  els.playerMute.disabled = !hasSource;
+  els.playerPlayIcon.textContent = audio.paused ? '▶' : 'Ⅱ';
+  els.playerPlayText.textContent = audio.paused ? 'Play' : 'Pause';
+  els.playerPlay.setAttribute('aria-label', audio.paused ? 'Play audio' : 'Pause audio');
+  els.playerCurrent.textContent = formatDuration(current);
+  els.playerDuration.textContent = formatDuration(duration);
+  els.playerSeek.value = String(Math.round(fraction * 1000));
+  els.playerVolume.value = String(audio.muted ? 0 : audio.volume);
+  els.playerMute.textContent = audio.muted || audio.volume === 0 ? 'Unmute' : 'Mute';
+  els.playerMute.setAttribute('aria-label', audio.muted || audio.volume === 0 ? 'Unmute audio' : 'Mute audio');
+  els.playerSeek.style.setProperty('--player-progress', `${fraction * 100}%`);
+}
+
+async function togglePlayback() {
+  if (!els.resultAudio.src) return;
+  if (els.resultAudio.paused) {
+    try {
+      await els.resultAudio.play();
+    } catch (error) {
+      console.warn('Audio playback could not start:', error);
+      els.playerPlayText.textContent = 'Tap to play';
+    }
+  } else {
+    els.resultAudio.pause();
+  }
+  syncPlayerUI();
 }
 
 function setError(message) {
@@ -504,11 +541,12 @@ async function processSelectedFile() {
     currentOutputUrl = URL.createObjectURL(outputBlob);
     outputBlob = null;
     const originalStem = selectedFile.name.replace(/\.[^.]+$/, '') || 'audio';
-    const downloadName = `${originalStem}_mastered.${settings.format}`;
+    const downloadName = `${originalStem}.${settings.format}`;
     els.downloadLink.href = currentOutputUrl;
     els.downloadLink.download = downloadName;
     els.resultAudio.src = currentOutputUrl;
     els.resultAudio.load();
+    syncPlayerUI();
     els.resultLufs.textContent = `${finalMetrics.measuredLufs >= 0 ? '+' : ''}${finalMetrics.measuredLufs.toFixed(2)} LUFS`;
     els.resultPeak.textContent = `${finalMetrics.measuredPeak.toFixed(2)} dBFS`;
     els.resultRms.textContent = `${finalMetrics.measuredRms.toFixed(2)} dBFS`;
@@ -581,6 +619,39 @@ els.quality.addEventListener('input', () => {
   const format = els.format.value, value = Number(els.quality.value);
   els.qualityValue.textContent = format === 'ogg' ? `Q${value}` : format === 'flac' ? `L${value}` : format === 'mp3' ? `V${value}` : `${value}k`;
 });
+els.playerPlay.addEventListener('click', togglePlayback);
+els.playerSeek.addEventListener('input', () => {
+  const duration = els.resultAudio.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  const fraction = Number(els.playerSeek.value) / 1000;
+  els.playerCurrent.textContent = formatDuration(duration * fraction);
+  els.playerSeek.style.setProperty('--player-progress', `${fraction * 100}%`);
+});
+els.playerSeek.addEventListener('change', () => {
+  const duration = els.resultAudio.duration;
+  if (Number.isFinite(duration) && duration > 0) {
+    els.resultAudio.currentTime = duration * (Number(els.playerSeek.value) / 1000);
+  }
+});
+els.playerMute.addEventListener('click', () => {
+  const audio = els.resultAudio;
+  if (audio.muted || audio.volume === 0) {
+    audio.muted = false;
+    if (audio.volume === 0) audio.volume = 0.7;
+  } else {
+    audio.muted = true;
+  }
+  syncPlayerUI();
+});
+els.playerVolume.addEventListener('input', () => {
+  const volume = Math.max(0, Math.min(1, Number(els.playerVolume.value)));
+  els.resultAudio.volume = volume;
+  els.resultAudio.muted = volume === 0;
+  syncPlayerUI();
+});
+for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'volumechange', 'emptied']) {
+  els.resultAudio.addEventListener(eventName, syncPlayerUI);
+}
 els.processButton.addEventListener('click', processSelectedFile);
 
 updateQualityUI();
