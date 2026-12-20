@@ -7,13 +7,14 @@ const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), removeFile: $('removeFile'),
+  fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), selectedFilesList: $('selectedFilesList'), removeFile: $('removeFile'),
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
   errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
+let selectedFiles = [];
 let selectedFile = null;
 let ffmpeg = null;
 let ffmpegPromise = null;
@@ -207,7 +208,7 @@ function setProcessingLock(locked) {
     updateQualityUI();
     syncPlayerUI();
   }
-  els.processButton.disabled = locked || !selectedFile;
+  els.processButton.disabled = locked || selectedFiles.length === 0;
 }
 
 async function togglePlayback() {
@@ -249,53 +250,97 @@ function setProgress(stage, percent, detail = '') {
   els.progressDetail.textContent = detail;
 }
 
+function renderSelectedFiles() {
+  selectedFile = selectedFiles[0] || null;
+  els.selectedFilesList.replaceChildren();
+  selectedFiles.forEach((file, index) => {
+    const item = document.createElement('li');
+    item.className = 'selected-file-item';
+    const details = document.createElement('div');
+    details.className = 'selected-file-item-details';
+    const name = document.createElement('strong');
+    name.textContent = file.name;
+    const meta = document.createElement('span');
+    const kind = getMediaInputKind(file);
+    meta.textContent = `${humanBytes(file.size)} · ${file.type || (kind === 'video' ? 'Video file' : 'Audio file')}${kind === 'video' ? ' · audio extracted' : ''}`;
+    details.append(name, meta);
+    const actions = document.createElement('div');
+    actions.className = 'selected-file-actions';
+    const up = document.createElement('button');
+    up.type = 'button'; up.className = 'queue-button'; up.textContent = '↑';
+    up.setAttribute('aria-label', `Move ${file.name} up`);
+    up.disabled = index === 0;
+    up.addEventListener('click', () => moveSelectedFile(index, -1));
+    const down = document.createElement('button');
+    down.type = 'button'; down.className = 'queue-button'; down.textContent = '↓';
+    down.setAttribute('aria-label', `Move ${file.name} down`);
+    down.disabled = index === selectedFiles.length - 1;
+    down.addEventListener('click', () => moveSelectedFile(index, 1));
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'queue-button queue-remove'; remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove ${file.name}`);
+    remove.addEventListener('click', () => removeSelectedFile(index));
+    actions.append(up, down, remove);
+    item.append(details, actions);
+    els.selectedFilesList.append(item);
+  });
+  els.fileName.textContent = selectedFiles.length
+    ? `${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} in playback order` : 'No files selected';
+  els.fileMeta.textContent = selectedFiles.length
+    ? `Playback order is shown below · ${humanBytes(selectedFiles.reduce((total, file) => total + file.size, 0))} total`
+    : 'Add files and arrange their playback order.';
+  els.selectedFile.hidden = selectedFiles.length === 0;
+  els.dropZone.hidden = selectedFiles.length > 0;
+  els.processButton.disabled = busy || selectedFiles.length === 0;
+  els.processButtonText.textContent = selectedFiles.length
+    ? `Process ${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} in order`
+    : 'Choose audio or video files to begin';
+}
+
+function moveSelectedFile(index, direction) {
+  if (busy) return;
+  const target = index + direction;
+  if (target < 0 || target >= selectedFiles.length) return;
+  [selectedFiles[index], selectedFiles[target]] = [selectedFiles[target], selectedFiles[index]];
+  renderSelectedFiles();
+  clearError(); stopPreviewPlayback(); els.resultPanel.hidden = true;
+}
+
+function removeSelectedFile(index) {
+  if (busy) return;
+  selectedFiles.splice(index, 1);
+  renderSelectedFiles();
+  clearError(); stopPreviewPlayback();
+  els.resultPanel.hidden = true; els.progressPanel.hidden = true;
+  currentWaveformPeaks = null;
+}
+
 function updateFile(file) {
   if (busy || !file) return;
   clearError();
-  const mediaKind = getMediaInputKind(file);
   if (!isSupportedMediaFile(file)) {
-    setError('Choose a supported audio or video file. Audio: MP3, WAV, FLAC, OGG, OGA, M4A, AAC, WMA, Opus, AIF or AIFF. Video: MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, MPE, TS, MTS, M2TS, 3GP, 3G2 or OGV.');
+    setError(`“${file.name}” is not a supported audio or video file.`);
     return;
   }
+  if (selectedFiles.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) return;
+  selectedFiles.push(file);
   stopPreviewPlayback();
-  if (currentOutputUrl) {
-    URL.revokeObjectURL(currentOutputUrl);
-    currentOutputUrl = null;
-  }
-  els.resultAudio.removeAttribute('src');
-  els.resultAudio.load();
+  if (currentOutputUrl) { URL.revokeObjectURL(currentOutputUrl); currentOutputUrl = null; }
+  els.resultAudio.removeAttribute('src'); els.resultAudio.load();
   els.downloadLink.removeAttribute('href');
-  selectedFile = file;
-  currentWaveformPeaks = null;
-  els.fileName.textContent = file.name;
-  els.fileMeta.textContent = `${humanBytes(file.size)} · ${file.type || (mediaKind === 'video' ? 'Video file' : 'Audio file')}${mediaKind === 'video' ? ' · Audio track will be extracted' : ''}`;
-  els.selectedFile.hidden = false;
-  els.dropZone.hidden = true;
-  els.processButton.disabled = false;
-  els.processButtonText.textContent = 'Process audio';
-  els.resultPanel.hidden = true;
-  els.progressPanel.hidden = true;
+  currentWaveformPeaks = null; els.resultPanel.hidden = true; els.progressPanel.hidden = true;
+  renderSelectedFiles();
 }
 
 function resetFileSelection() {
   if (busy) return;
   stopPreviewPlayback();
-  selectedFile = null;
-  currentWaveformPeaks = null;
+  selectedFiles = []; selectedFile = null; currentWaveformPeaks = null;
   els.fileInput.value = '';
-  els.selectedFile.hidden = true;
-  els.dropZone.hidden = false;
-  els.processButton.disabled = true;
-  els.processButtonText.textContent = 'Choose an audio or video file to begin';
-  els.progressPanel.hidden = true;
-  els.resultPanel.hidden = true;
-  clearError();
-  if (currentOutputUrl) {
-    URL.revokeObjectURL(currentOutputUrl);
-    currentOutputUrl = null;
-  }
-  els.resultAudio.removeAttribute('src');
-  els.resultAudio.load();
+  renderSelectedFiles();
+  els.progressPanel.hidden = true; els.resultPanel.hidden = true; clearError();
+  if (currentOutputUrl) { URL.revokeObjectURL(currentOutputUrl); currentOutputUrl = null; }
+  els.resultAudio.removeAttribute('src'); els.resultAudio.load();
   els.downloadLink.removeAttribute('href');
 }
 
@@ -599,7 +644,8 @@ function waitForWorker(worker, samples, sourceRate, settings) {
 }
 
 async function processSelectedFile() {
-  if (!selectedFile || busy) return;
+  if (!selectedFiles.length || busy) return;
+  const filesToProcess = [...selectedFiles];
   clearError();
   els.resultPanel.hidden = true;
   let settings;
@@ -630,48 +676,58 @@ async function processSelectedFile() {
   try {
     const engine = await ensureFFmpeg();
     let sourceRate = null;
-    let hasAudioStream = false;
-    const mediaKind = getMediaInputKind(selectedFile);
-    bindFfmpegEvents(
-      engine,
-      (rate) => { if (!sourceRate && rate >= 8000 && rate <= 384000) sourceRate = rate; },
-      (message) => { if (/\bAudio:/i.test(message)) hasAudioStream = true; }
-    );
-    setProgress('Reading source audio', 7, `${selectedFile.name} · ${humanBytes(selectedFile.size)}`);
-    const fileBytes = new Uint8Array(await selectedFile.arrayBuffer());
-    await engine.writeFile(inputName, fileBytes);
-    setProgress(mediaKind === 'video' ? 'Extracting audio from video' : 'Decoding audio', 9,
-      mediaKind === 'video' ? 'Reading the first audio track from the selected video' : 'Reading the complete audio track into local memory');
-    const decodeCode = await engine.exec([
-      '-hide_banner', '-loglevel', 'info', '-i', inputName,
-      '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1',
-      '-f', 'f32le', '-acodec', 'pcm_f32le', rawName
-    ]);
-    if (decodeCode !== 0) {
-      if (mediaKind === 'video' && !hasAudioStream) {
-        throw new Error('No audio track was found in this video. Choose a video that contains audio.');
+    const decodedParts = [];
+    const mediaKinds = filesToProcess.map(getMediaInputKind);
+    setProgress('Reading source files', 7, `${filesToProcess.length} files · playback order preserved`);
+    for (let index = 0; index < filesToProcess.length; index++) {
+      const file = filesToProcess[index];
+      const mediaKind = mediaKinds[index];
+      const fileExt = (file.name.match(/\.([a-z0-9]+)$/i)?.[1] || 'audio').toLowerCase().replace(/[^a-z0-9]/g, '') || 'audio';
+      const inputName = `audio-source-${index}.${fileExt}`;
+      const rawName = `decoded-source-${index}.f32`;
+      let hasAudioStream = false;
+      let detectedRate = null;
+      bindFfmpegEvents(
+        engine,
+        (rate) => { if (!detectedRate && rate >= 8000 && rate <= 384000) detectedRate = rate; },
+        (message) => { if (/\bAudio:/i.test(message)) hasAudioStream = true; }
+      );
+      setProgress('Reading source audio', 8 + Math.round(index / filesToProcess.length * 3),
+        `File ${index + 1} of ${filesToProcess.length}: ${file.name}`);
+      await engine.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
+      setProgress(mediaKind === 'video' ? 'Extracting audio from video' : 'Decoding audio',
+        10 + Math.round(index / filesToProcess.length * 3), `File ${index + 1} of ${filesToProcess.length} · ${file.name}`);
+      const decodeArgs = ['-hide_banner', '-loglevel', 'info', '-i', inputName,
+        '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1'];
+      if (sourceRate) decodeArgs.push('-ar', String(sourceRate));
+      decodeArgs.push('-f', 'f32le', '-acodec', 'pcm_f32le', rawName);
+      const decodeCode = await engine.exec(decodeArgs);
+      if (decodeCode !== 0) {
+        if (mediaKind === 'video' && !hasAudioStream) throw new Error(`No audio track was found in “${file.name}”.`);
+        throw new Error(`The audio track in “${file.name}” could not be decoded. Check that the file is supported.`);
       }
-      throw new Error('The audio track could not be decoded. Try a supported audio file or a video with a supported audio track.');
+      if (!sourceRate) sourceRate = detectedRate;
+      if (!sourceRate) throw new Error(`The sample rate for “${file.name}” could not be identified.`);
+      const decodedBytes = await engine.readFile(rawName);
+      if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) {
+        throw new Error(`The decoded audio in “${file.name}” is empty or incomplete.`);
+      }
+      const part = decodedBytes.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0
+        ? new Float32Array(decodedBytes.buffer, decodedBytes.byteOffset, decodedBytes.byteLength / Float32Array.BYTES_PER_ELEMENT)
+        : new Float32Array(decodedBytes.slice().buffer);
+      if (!part.length) throw new Error(`The audio track in “${file.name}” contains no samples.`);
+      decodedParts.push(part);
+      try { await engine.deleteFile(rawName); } catch {}
+      try { await engine.deleteFile(inputName); } catch {}
     }
-    if (!sourceRate) throw new Error('The source sample rate could not be read from the file.');
-    let decodedBytes = await engine.readFile(rawName);
-    if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) throw new Error('The decoded audio data is empty or incomplete.');
-    let samples;
-    if (decodedBytes.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0) {
-      
-      
-      samples = new Float32Array(decodedBytes.buffer, decodedBytes.byteOffset, decodedBytes.byteLength / Float32Array.BYTES_PER_ELEMENT);
-    } else {
-      const alignedBytes = decodedBytes.slice();
-      samples = new Float32Array(alignedBytes.buffer);
-    }
-    decodedBytes = null;
-    
-    
-    try { await engine.deleteFile(rawName); } catch {}
-    try { await engine.deleteFile(inputName); } catch {}
-    if (!samples.length) throw new Error('The audio track contains no samples.');
-    setProgress('Starting adaptive processing', 12, `${formatDuration(samples.length / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
+    const combinedLength = decodedParts.reduce((total, part) => total + part.length, 0);
+    if (!combinedLength || !sourceRate) throw new Error('No audio samples were decoded from the selected files.');
+    let samples = new Float32Array(combinedLength);
+    let sampleOffset = 0;
+    for (const part of decodedParts) { samples.set(part, sampleOffset); sampleOffset += part.length; }
+    decodedParts.length = 0;
+    setProgress('Combining playback order', 12,
+      `${filesToProcess.length} files · ${formatDuration(samples.length / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
     worker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     activeWorker = worker;
     const processed = await waitForWorker(worker, samples, sourceRate, {
@@ -737,8 +793,8 @@ async function processSelectedFile() {
     if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
     currentOutputUrl = URL.createObjectURL(outputBlob);
     outputBlob = null;
-    const originalStem = selectedFile.name.replace(/\.[^.]+$/, '') || 'audio';
-    const downloadName = `${originalStem}.${settings.format}`;
+    const originalStem = (filesToProcess[0].name.replace(/\.[^.]+$/, '') || 'audio').replace(/[^a-z0-9_-]+/gi, '-');
+    const downloadName = `${originalStem}${filesToProcess.length > 1 ? '-combined' : ''}.${settings.format}`;
     els.downloadLink.href = currentOutputUrl;
     els.downloadLink.download = downloadName;
     els.resultAudio.src = currentOutputUrl;
@@ -798,7 +854,10 @@ async function processSelectedFile() {
     if (selectedFile && els.processButtonText.textContent !== 'Master created') els.processButtonText.textContent = 'Try processing again';
   }
 }
-els.fileInput.addEventListener('change', (event) => updateFile(event.target.files?.[0]));
+els.fileInput.addEventListener('change', (event) => {
+  for (const file of Array.from(event.target.files || [])) updateFile(file);
+  event.target.value = '';
+});
 els.dropZone.addEventListener('click', () => { if (!busy) els.fileInput.click(); });
 els.dropZone.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!busy) els.fileInput.click(); }
@@ -806,8 +865,7 @@ els.dropZone.addEventListener('keydown', (event) => {
 for (const type of ['dragenter', 'dragover']) els.dropZone.addEventListener(type, (event) => { event.preventDefault(); if (!busy) els.dropZone.classList.add('dragging'); });
 for (const type of ['dragleave', 'drop']) els.dropZone.addEventListener(type, (event) => { event.preventDefault(); els.dropZone.classList.remove('dragging'); });
 els.dropZone.addEventListener('drop', (event) => {
-  const file = event.dataTransfer?.files?.[0];
-  if (file) updateFile(file);
+  for (const file of Array.from(event.dataTransfer?.files || [])) updateFile(file);
 });
 els.removeFile.addEventListener('click', resetFileSelection);
 els.processAnother.addEventListener('click', resetFileSelection);
