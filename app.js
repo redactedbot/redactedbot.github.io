@@ -971,7 +971,7 @@ async function processSelectedFile() {
       && finalMetrics.measuredPeak >= processed.ceiling - 0.05 && loudnessError > 0;
     els.resultStatus.classList.toggle('warning', !fullyVerified);
     els.resultStatusText.textContent = fullyVerified ? 'Targets verified' : 'Review levels';
-    setProgress(fullyVerified ? 'Finished' : 'Exported — review levels', 100);
+    els.progressPanel.hidden = true;
     els.processButtonText.textContent = 'Master created';
   } catch (error) {
     setError(error?.message || 'Something went wrong while processing this file.');
