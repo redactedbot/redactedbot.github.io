@@ -339,12 +339,15 @@ async function measureEncodedOutput(engine, outputName) {
   }
 }
 
-function outputConfig(settings) {
+function outputConfig(settings, sampleRate) {
   const { format, quality } = settings;
   const extension = format;
   const outputName = `mastered-audio.${extension}`;
-  const args = ['-hide_banner', '-loglevel', 'error', '-f', 'f32le', '-ar', '44100', '-ac', '1'];
-  // The sample rate is inserted by the caller before the raw input is opened.
+  if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 384000) {
+    throw new Error('The processing sample rate is invalid.');
+  }
+  const args = ['-hide_banner', '-loglevel', 'error', '-f', 'f32le', '-ar', String(sampleRate), '-ac', '1'];
+  // Raw PCM has no header, so pass the actual processing rate to FFmpeg.
   args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
   if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
   else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
@@ -452,10 +455,8 @@ async function processSelectedFile() {
     // still starts from these untouched samples, without another full copy.
     let masteredSamples = new Float32Array(processed.samples);
     processed.samples = null;
-    const config = outputConfig(settings);
+    const config = outputConfig(settings, processed.sampleRate);
     const args = [...config.args];
-    const sampleRateIndex = args.indexOf('44100');
-    if (sampleRateIndex >= 0) args[sampleRateIndex] = String(processed.sampleRate);
 
     let gainCorrectionDb = 0;
     let finalMetrics = null;
