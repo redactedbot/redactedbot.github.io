@@ -1,3 +1,5 @@
+import { getMediaInputKind, isSupportedMediaFile } from './media-input.js';
+
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -100,9 +102,9 @@ function updateFile(file) {
   if (!file) return;
   clearError();
   if (busy) return;
-  const supported = /\.(mp3|wav|flac|ogg|m4a|aac|wma|opus)$/i.test(file.name);
-  if (!file.type.startsWith('audio/') && !supported) {
-    setError('Choose a supported audio file: MP3, WAV, FLAC, OGG, M4A, AAC, WMA or Opus.');
+  const mediaKind = getMediaInputKind(file);
+  if (!isSupportedMediaFile(file)) {
+    setError('Choose a supported audio or video file. Audio: MP3, WAV, FLAC, OGG, M4A, AAC, WMA or Opus. Video: MP4, MOV, MKV, WEBM, AVI or M4V.');
     return;
   }
   if (currentOutputUrl) {
@@ -114,7 +116,7 @@ function updateFile(file) {
   els.downloadLink.removeAttribute('href');
   selectedFile = file;
   els.fileName.textContent = file.name;
-  els.fileMeta.textContent = `${humanBytes(file.size)} · ${file.type || 'Audio file'}`;
+  els.fileMeta.textContent = `${humanBytes(file.size)} · ${file.type || (mediaKind === 'video' ? 'Video file' : 'Audio file')}${mediaKind === 'video' ? ' · Audio track will be extracted' : ''}`;
   els.selectedFile.hidden = false;
   els.dropZone.hidden = true;
   els.processButton.disabled = false;
@@ -290,11 +292,13 @@ async function ensureFFmpeg() {
   try { return await ffmpegPromise; }
   catch (error) { ffmpegPromise = null; throw error; }
 }
-function bindFfmpegEvents(instance, onRate) {
+function bindFfmpegEvents(instance, onRate, onLog = null) {
   if (activeLogHandler) instance.off('log', activeLogHandler);
   if (activeProgressHandler) instance.off('progress', activeProgressHandler);
   activeLogHandler = ({ message }) => {
-    const match = String(message || '').match(/\b(\d{4,6})\s*Hz\b/i);
+    const text = String(message || '');
+    if (onLog) onLog(text);
+    const match = text.match(/\b(\d{4,6})\s*Hz\b/i);
     if (match && onRate) onRate(Number(match[1]));
   };
   activeProgressHandler = ({ progress }) => {
@@ -447,17 +451,29 @@ async function processSelectedFile() {
   try {
     const engine = await ensureFFmpeg();
     let sourceRate = null;
-    bindFfmpegEvents(engine, (rate) => { if (!sourceRate && rate >= 8000 && rate <= 384000) sourceRate = rate; });
+    let hasAudioStream = false;
+    const mediaKind = getMediaInputKind(selectedFile);
+    bindFfmpegEvents(
+      engine,
+      (rate) => { if (!sourceRate && rate >= 8000 && rate <= 384000) sourceRate = rate; },
+      (message) => { if (/\bAudio:/i.test(message)) hasAudioStream = true; }
+    );
     setProgress('Reading source audio', 7, `${selectedFile.name} · ${humanBytes(selectedFile.size)}`);
     const fileBytes = new Uint8Array(await selectedFile.arrayBuffer());
     await engine.writeFile(inputName, fileBytes);
-    setProgress('Decoding audio', 9, 'Reading the complete audio track into local memory');
+    setProgress(mediaKind === 'video' ? 'Extracting audio from video' : 'Decoding audio', 9,
+      mediaKind === 'video' ? 'Reading the first audio track from the selected video' : 'Reading the complete audio track into local memory');
     const decodeCode = await engine.exec([
       '-hide_banner', '-loglevel', 'info', '-i', inputName,
       '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1',
       '-f', 'f32le', '-acodec', 'pcm_f32le', rawName
     ]);
-    if (decodeCode !== 0) throw new Error('The audio file could not be decoded. Try a standard MP3, WAV, FLAC, OGG, M4A or AAC file.');
+    if (decodeCode !== 0) {
+      if (mediaKind === 'video' && !hasAudioStream) {
+        throw new Error('No audio track was found in this video. Choose a video that contains audio.');
+      }
+      throw new Error('The audio track could not be decoded. Try a supported audio file or a video with a supported audio track.');
+    }
     if (!sourceRate) throw new Error('The source sample rate could not be read from the file.');
     let decodedBytes = await engine.readFile(rawName);
     if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) throw new Error('The decoded audio data is empty or incomplete.');
@@ -610,8 +626,7 @@ for (const type of ['dragenter', 'dragover']) els.dropZone.addEventListener(type
 for (const type of ['dragleave', 'drop']) els.dropZone.addEventListener(type, (event) => { event.preventDefault(); els.dropZone.classList.remove('dragging'); });
 els.dropZone.addEventListener('drop', (event) => {
   const file = event.dataTransfer?.files?.[0];
-  if (file && (file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|wma|opus)$/i.test(file.name))) updateFile(file);
-  else if (file) setError('Choose a supported audio file.');
+  if (file) updateFile(file);
 });
 els.removeFile.addEventListener('click', resetFileSelection);
 els.processAnother.addEventListener('click', resetFileSelection);
