@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check app.js && node --check processor.js && node --check waveform.js && node --check ffmpeg-worker.js",
+    "check": "node --check app.js && node --check processor.js && node --check ffmpeg-worker.js",
     "test": "node --test",
     "audit": "node scripts/audit-project.mjs",
     "verify": "npm run check && npm test && npm run audit"
