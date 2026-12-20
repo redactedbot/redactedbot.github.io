@@ -68,6 +68,14 @@ test('sample statistics calculate sample peak, RMS, and crest factor independent
   assert.equal(stats.dcOffsetDbfs, -120);
 });
 
+test('DC offset is measured independently from AC RMS', () => {
+  const stats = measureSampleStats(new Float32Array([1, 1, 1, -1]));
+  assert.ok(Math.abs(stats.measuredPeak) < 1e-10);
+  assert.ok(Math.abs(stats.measuredRms) < 1e-10);
+  assert.ok(Math.abs(stats.crestFactor) < 1e-10);
+  assert.ok(Math.abs(stats.dcOffsetDbfs - (-6.020599913)) < 0.0001);
+});
+
 test('basic sample helpers return exact known results', () => {
   assert.equal(maxAbs(new Float32Array([-0.25, 0.5, -0.75])), 0.75);
   assert.ok(Math.abs(rms(new Float32Array([3, 4])) - Math.sqrt(12.5)) < 1e-6);
