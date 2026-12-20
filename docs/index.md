@@ -10,6 +10,8 @@
 
 ## Audio behavior
 
+- [Audio processing internals](audio-processing/index.md)
+
 - [Audio formats](audio-formats.md)
 - [File support](file-support.md)
 - [Queue and waveforms](queue-and-waveforms.md)
