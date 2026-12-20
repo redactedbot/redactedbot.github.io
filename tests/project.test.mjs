@@ -92,6 +92,8 @@ test('processing locks every editing and playback control until processing ends'
   assert.match(app, /setProcessingLock\\(true\\)/);
   assert.match(app, /setProcessingLock\\(false\\)/);
   assert.match(app, /aria-busy/);
+  assert.match(app, /els\\.playerPlay\\.disabled = busy \\|\\| !hasSource/);
+  assert.match(app, /els\\.playerSeek\\.disabled = busy \\|\\| !hasSource/);
 });
 
 test('waveform retains full-precision peaks from the decoded exported file', async () => {
