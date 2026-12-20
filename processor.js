@@ -183,14 +183,18 @@ function bassTreble(data, bassDb, trebleDb, gainDb, fs) {
 }
 
 function leveler(signal, fs, threshold, lookaheadMs = 5, smoothMs = 45) {
-  const abs = new Float32Array(signal.length);
+  let abs = new Float32Array(signal.length);
   for (let i = 0; i < signal.length; i++) abs[i] = Math.abs(signal[i]);
-  const env = maximumFilter(abs, Math.max(1, Math.floor(lookaheadMs * fs / 1000)));
-  const gain = new Float32Array(signal.length);
+  let env = maximumFilter(abs, Math.max(1, Math.floor(lookaheadMs * fs / 1000)));
+  abs = null;
+  let gain = new Float32Array(signal.length);
   for (let i = 0; i < signal.length; i++) gain[i] = Math.min(1, threshold / Math.max(env[i], EPS));
-  const smoothed = movingAverage(gain, Math.max(1, Math.floor(smoothMs * fs / 1000)));
+  env = null;
+  let smoothed = movingAverage(gain, Math.max(1, Math.floor(smoothMs * fs / 1000)));
+  gain = null;
   const out = new Float32Array(signal.length);
   for (let i = 0; i < signal.length; i++) out[i] = signal[i] * smoothed[i];
+  smoothed = null;
   return out;
 }
 
@@ -433,10 +437,11 @@ function adaptiveProfile(targetLufs, info) {
 function dynamicDeharsh(upper, fs, harshGuard) {
   const highCutoff = Math.min(10500, fs * 0.46);
   if (harshGuard <= 0.05 || fs <= 8400 || highCutoff <= 3900) return upper;
-  const sib = bandpassZero(upper, 3800, highCutoff, fs);
-  const abs = new Float32Array(sib.length);
+  let sib = bandpassZero(upper, 3800, highCutoff, fs);
+  let abs = new Float32Array(sib.length);
   for (let i = 0; i < sib.length; i++) abs[i] = Math.abs(sib[i]);
-  const env = movingAverage(maximumFilter(abs, Math.max(1, Math.floor(0.003 * fs))), Math.max(1, Math.floor(0.018 * fs)));
+  let env = movingAverage(maximumFilter(abs, Math.max(1, Math.floor(0.003 * fs))), Math.max(1, Math.floor(0.018 * fs)));
+  abs = null;
   const threshold = percentile(env, 0.88);
   if (threshold <= 1e-9) return upper;
   const out = new Float32Array(upper.length);
@@ -445,6 +450,8 @@ function dynamicDeharsh(upper, fs, harshGuard) {
     const reduction = clamp((excess / (env[i] + 1e-9)) * (0.55 * harshGuard), 0, 0.42);
     out[i] = upper[i] - sib[i] * reduction;
   }
+  sib = null;
+  env = null;
   return out;
 }
 
@@ -455,24 +462,32 @@ function cleanSubBass(subBand, upperRef, fs, profile) {
   const currentRatio = subRms / upperRms;
   const desiredRatio = clamp(currentRatio, 0.82, 1.35);
   const scale = desiredRatio / currentRatio;
-  const balanced = new Float32Array(subBand.length);
-  const abs = new Float32Array(subBand.length);
+  let balanced = new Float32Array(subBand.length);
+  let abs = new Float32Array(subBand.length);
   for (let i = 0; i < subBand.length; i++) { balanced[i] = subBand[i] * scale; abs[i] = Math.abs(balanced[i]); }
-  const envProbe = maximumFilter(abs, Math.max(1, Math.floor(0.020 * fs)));
+  let envProbe = maximumFilter(abs, Math.max(1, Math.floor(0.020 * fs)));
+  abs = null;
   const p90 = percentile(envProbe, 0.90);
   const threshold = Math.max(p90 * profile.sub_p90_mult, rms(balanced) * profile.sub_rms_mult);
+  envProbe = null;
   let leveled = leveler(balanced, fs, threshold, 12, profile.sub_smooth_ms);
+  balanced = null;
   const peak = maxAbs(leveled);
   if (peak > 0) {
-    const normalized = new Float32Array(leveled.length);
+    let normalized = new Float32Array(leveled.length);
     for (let i = 0; i < leveled.length; i++) normalized[i] = leveled[i] / peak;
-    const up = upsample2(normalized);
+    let up = upsample2(normalized);
+    normalized = null;
     const knee = profile.sub_soft_knee;
     for (let i = 0; i < up.length; i++) up[i] = up[i] / Math.sqrt(1 + knee * up[i] * up[i]);
-    const down = downsample2(up, leveled.length);
+    let down = downsample2(up, leveled.length);
+    up = null;
     for (let i = 0; i < leveled.length; i++) leveled[i] = down[i] * peak;
+    down = null;
   }
-  return highpassZero(leveled, 36, fs);
+  const cleaned = highpassZero(leveled, 36, fs);
+  leveled = null;
+  return cleaned;
 }
 
 function limiterStage(signal, fs, pushDb, releaseMs = 60) {
@@ -480,11 +495,15 @@ function limiterStage(signal, fs, pushDb, releaseMs = 60) {
   const peak = maxAbs(signal);
   if (!peak) return signal;
   const gain = dbToAmp(pushDb) / peak;
-  const boosted = new Float32Array(signal.length);
+  let boosted = new Float32Array(signal.length);
   for (let i = 0; i < signal.length; i++) boosted[i] = signal[i] * gain;
-  const up = upsample2(boosted);
-  const limited = leveler(up, fs * 2, 0.96, 2.5, releaseMs);
-  return downsample2(limited, signal.length);
+  let up = upsample2(boosted);
+  boosted = null;
+  let limited = leveler(up, fs * 2, 0.96, 2.5, releaseMs);
+  up = null;
+  const out = downsample2(limited, signal.length);
+  limited = null;
+  return out;
 }
 
 /**
@@ -646,14 +665,17 @@ export function measureLufs(signal, fs) {
 function finalLufsAndCeiling(signal, fs, targetLufs, targetDbfs) {
   const currentLufs = measureLufs(signal, fs);
   const gain = dbToAmp(targetLufs - currentLufs);
-  const gained = new Float32Array(signal.length);
+  let gained = new Float32Array(signal.length);
   for (let i = 0; i < signal.length; i++) gained[i] = signal[i] * gain;
   if (targetDbfs == null) return gained;
   const targetAmp = dbToAmp(targetDbfs);
   if (maxAbs(gained) <= targetAmp) return gained;
-  const up = upsample2(gained);
-  const limited = leveler(up, fs * 2, targetAmp * 0.992, 4.5, 36);
-  const out = downsample2(limited, gained.length);
+  let up = upsample2(gained);
+  gained = null;
+  let limited = leveler(up, fs * 2, targetAmp * 0.992, 4.5, 36);
+  up = null;
+  let out = downsample2(limited, signal.length);
+  limited = null;
   const peak = maxAbs(out);
   if (peak > targetAmp) {
     const g = targetAmp / peak;
@@ -744,11 +766,12 @@ export async function processAudio(input, sourceRate, settings) {
   let t1 = bassTreble(lowpassOne(lowpassOne(upperRaw, 1000, fs), 1000, fs), profile.mid_bass_cut_db, -2, 0, fs);
   let t2 = bassTreble(highpassOne(highpassOne(upperRaw, 1000, fs), 1000, fs), profile.high_bass_cut_db, profile.treble_db, 1, fs);
   upperRaw = null;
-  const upperCombined = new Float32Array(mono.length);
+  let upperCombined = new Float32Array(mono.length);
   for (let i = 0; i < mono.length; i++) upperCombined[i] = t1[i] + t2[i];
   t1 = null;
   t2 = null;
   let upperPre = dynamicDeharsh(upperCombined, fs, profile.harsh_guard);
+  upperCombined = null;
   const upperGain = 6 * dbToAmp(profile.upper_pre_boost_db);
   for (let i = 0; i < upperPre.length; i++) upperPre[i] *= upperGain;
 
@@ -771,10 +794,11 @@ export async function processAudio(input, sourceRate, settings) {
   await yieldControl();
   let upperAbs = new Float32Array(loudUpper.length);
   for (let i = 0; i < loudUpper.length; i++) upperAbs[i] = Math.abs(loudUpper[i]);
-  const upperEnv = movingAverage(maximumFilter(upperAbs, Math.max(1, Math.floor(0.008 * fs))), Math.max(1, Math.floor(0.035 * fs)));
+  let upperEnv = movingAverage(maximumFilter(upperAbs, Math.max(1, Math.floor(0.008 * fs))), Math.max(1, Math.floor(0.035 * fs)));
   upperAbs = null;
   let combinedEst = new Float32Array(cleanBass.length);
   for (let i = 0; i < cleanBass.length; i++) combinedEst[i] = Math.abs(cleanBass[i]) + upperEnv[i];
+  upperEnv = null;
   const estPeak = percentile(combinedEst, 0.995);
   if (estPeak > 0) {
     let trim = new Float32Array(cleanBass.length);
