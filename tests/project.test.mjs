@@ -19,6 +19,33 @@ test('index links to the correct runtime and brand assets', async () => {
   }
 });
 
+test('removed header and disclosures stay absent from the page', async () => {
+  const html = await read('index.html');
+  const css = await read('styles.css');
+  assert.doesNotMatch(html, /AUDIO TOOLS|Audio processor|Adjust loudness and export an audio file/);
+  assert.doesNotMatch(html, /Adaptive processing is enabled/);
+  assert.doesNotMatch(html, /Your audio is processed locally/);
+  assert.doesNotMatch(html, /This version exports mono audio/);
+  assert.doesNotMatch(html, /class="intro"|class="processing-note"|class="privacy-note"|class="fine-print"/);
+  assert.doesNotMatch(css, /\.intro|\.processing-note|\.privacy-note|\.fine-print/);
+});
+
+test('page and waveform use a consistent dark-crimson palette', async () => {
+  const [css, waveform, manifestText, html] = await Promise.all([
+    read('styles.css'), read('waveform.js'), read('assets/manifest.webmanifest'), read('index.html')
+  ]);
+  const metadata = JSON.parse(manifestText);
+  assert.equal(metadata.background_color, '#0a0407');
+  assert.equal(metadata.theme_color, '#0a0407');
+  assert.match(html, /name="theme-color" content="#0a0407"/);
+  assert.match(css, /--bg: #0a0407/);
+  assert.match(css, /--accent: #e52d55/);
+  assert.match(css, /rgba\(255, 105, 139/);
+  assert.match(waveform, /ctx\.fillStyle = '#861338'/);
+  assert.match(waveform, /ctx\.fillStyle = '#e23a62'/);
+  assert.doesNotMatch(css + waveform, /#(?:3232c8|6464dc|080811|b8b9ff|8585ed)/i);
+});
+
 test('application DOM lookups are backed by HTML IDs', async () => {
   const [html, app] = await Promise.all([read('index.html'), read('app.js')]);
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
