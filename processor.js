@@ -1,3 +1,5 @@
+import { createWaveformSummary } from './waveform.js';
+
 /* Redacted Bot audio processing.
  * All processing is performed locally in a dedicated Web Worker.
  * The filter and mastering stages follow the adaptive pipeline in main.py.
@@ -694,6 +696,7 @@ export async function processAudio(input, sourceRate, settings) {
     inputPeak = Math.max(inputPeak, Math.abs(sample));
   }
   if (inputPeak < 1e-12) throw new Error('The audio is digital silence, so there is no measurable loudness to master.');
+  const waveformSummary = createWaveformSummary(mono, 1920);
   reportProgress('Analyzing audio', 4, 'Measuring frequency content and dynamics');
   await yieldControl();
 
@@ -796,6 +799,7 @@ export async function processAudio(input, sourceRate, settings) {
   await yieldControl();
   return {
     samples: finalMix,
+    waveformSummary,
     sampleRate: fs,
     duration,
     bandwidth,
