@@ -68,8 +68,18 @@
       "ogg": "maximum-192000-Hz",
       "mp3": "nearest-supported-rate",
       "m4a": "nearest-supported-aac-rate",
-      "opus": "nearest-supported-opus-rate"
+      "opus": "nearest-supported-opus-rate",
+      "roblox-flac": "fixed-48000-Hz"
     },
     "reportedValue": "decoded-export-sample-rate"
+  },
+  "roblox-flac": {
+    "codec": "flac",
+    "lossless": true,
+    "compressionLevel": 12,
+    "bitDepth": 24,
+    "sampleRateHz": 48000,
+    "channels": 1,
+    "targetPlatform": "Roblox"
   }
 }

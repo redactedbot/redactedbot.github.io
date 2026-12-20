@@ -31,10 +31,14 @@ test('export format configuration documents source sample-rate policy and codec 
   const formats = await readJson('config/export-formats.json');
   assert.equal(formats.sampleRatePolicy.default, 'preserve-source-rate-with-codec-limits');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.ogg, 'maximum-192000-Hz');
+  assert.equal(formats.sampleRatePolicy.encoderExceptions['roblox-flac'], 'fixed-48000-Hz');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.mp3, 'nearest-supported-rate');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.m4a, 'nearest-supported-aac-rate');
   assert.equal(formats.sampleRatePolicy.encoderExceptions.opus, 'nearest-supported-opus-rate');
   assert.equal(formats.sampleRatePolicy.reportedValue, 'decoded-export-sample-rate');
+  assert.equal(formats['roblox-flac'].lossless, true);
+  assert.equal(formats['roblox-flac'].sampleRateHz, 48000);
+  assert.equal(formats['roblox-flac'].channels, 1);
 });
 
 test('English locale includes the primary UI labels', async () => {

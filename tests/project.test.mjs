@@ -203,7 +203,7 @@ test('automatic tonal EQ is applied and shown in the export results', async () =
 
 test('every export downloads with the Audio filename and completion has no detail footer', async () => {
   const [app, html] = await Promise.all([read('app.js'), read('index.html')]);
-  assert.match(app, /const downloadName = `Audio\.\$\{settings\.format\}`/);
+  assert.match(app, /const downloadName = `Audio\.\$\{outputExtension\(settings\.format\)\}`/);
   assert.match(app, /els\.progressPanel\.hidden = true/);
   assert.doesNotMatch(app, /completionDetail|outputSize/);
   assert.doesNotMatch(html, /id="resultNote"/);
@@ -225,6 +225,7 @@ test('FFmpeg receives a sample rate selected from the source and codec', async (
   assert.doesNotMatch(app, /'-ar', '44100'/);
   assert.doesNotMatch(app, /sampleRateIndex/);
   assert.match(processor, /export function chooseOutputSampleRate\(sourceRate, format\)/);
+  assert.match(processor, /if \(format === 'roblox-flac'\) return 48000/);
   assert.match(processor, /if \(format === 'ogg'\) return Math\.min\(sourceRate, 192000\)/);
   assert.match(processor, /\['wav', 'flac'\]\.includes\(format\)\) return sourceRate/);
 });
@@ -297,9 +298,14 @@ test('FFmpeg worker resets the core after successful and failed commands', async
 
 test('format reference contains all supported export formats', async () => {
   const formats = JSON.parse(await read('config/export-formats.json'));
-  assert.deepEqual(Object.keys(formats).filter((key) => key !== 'sampleRatePolicy').sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'wav']);
+  assert.deepEqual(Object.keys(formats).filter((key) => key !== 'sampleRatePolicy').sort(), ['flac', 'm4a', 'mp3', 'ogg', 'opus', 'roblox-flac', 'wav']);
   assert.equal(formats.ogg.quality.default, 6);
   assert.equal(formats.wav.bitDepth, 32);
+  assert.equal(formats['roblox-flac'].lossless, true);
+  assert.equal(formats['roblox-flac'].bitDepth, 24);
+  assert.equal(formats['roblox-flac'].sampleRateHz, 48000);
+  assert.equal(formats['roblox-flac'].channels, 1);
+  assert.equal(formats['roblox-flac'].compressionLevel, 12);
 });
 
 
@@ -406,7 +412,7 @@ test('multiple audio and video files can be queued and reordered before a single
   assert.match(app, /moveDown\.addEventListener\('click', \(\) => moveSelectedFile\(index, 1\)\)/);
   assert.match(app, /moveUp\.addEventListener\('click', \(\) => moveSelectedFile\(index, -1\)\)/);
   assert.match(app, /moveDown\.addEventListener\('click', \(\) => moveSelectedFile\(index, 1\)\)/);
-  assert.match(app, /const downloadName = `Audio\.\$\{settings\.format\}`/);
+  assert.match(app, /const downloadName = `Audio\.\$\{outputExtension\(settings\.format\)\}`/);
   assert.match(css, /\.selected-files-list/);
   assert.match(css, /\.selected-file-item/);
 });

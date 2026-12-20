@@ -190,6 +190,13 @@ test('WAV and FLAC preserve supported source rates; OGG respects the Vorbis rate
   assert.equal(chooseOutputSampleRate(384000, 'ogg'), 192000);
 });
 
+test('Roblox upload FLAC always renders at the supported 48 kHz limit', () => {
+  for (const sourceRate of [8000, 11025, 22050, 32000, 44100, 48000, 96000, 192000, 384000]) {
+    assert.equal(chooseOutputSampleRate(sourceRate, 'roblox-flac'), 48000,
+      `Roblox FLAC should render ${sourceRate} Hz input at 48000 Hz`);
+  }
+});
+
 test('restricted encoders use the nearest rate they support, not a site-wide default', () => {
   assert.equal(chooseOutputSampleRate(96000, 'ogg'), 96000);
   assert.equal(chooseOutputSampleRate(96000, 'mp3'), 48000);

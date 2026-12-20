@@ -750,6 +750,7 @@ export function chooseOutputSampleRate(sourceRate, format) {
     throw new Error('A valid source sample rate is required.');
   }
 
+  if (format === 'roblox-flac') return 48000;
   if (format === 'ogg') return Math.min(sourceRate, 192000);
   if (format === 'mp3') {
     return nearestSupportedSampleRate(sourceRate, [
@@ -784,7 +785,7 @@ export async function processAudio(input, sourceRate, settings) {
   if (!sourceTracks.length || sourceTracks.some((track) => !track.length)) throw new Error('The decoded audio track is empty.');
   if (!Number.isFinite(sourceRate) || sourceRate < 8000 || sourceRate > 384000) throw new Error('The source sample rate could not be identified.');
   if (!Number.isFinite(targetLufs) || targetLufs < -30 || targetLufs > 20) throw new Error('Target LUFS must be between -30 and +20.');
-  if (!['ogg', 'wav', 'flac', 'mp3', 'm4a', 'opus'].includes(ext)) throw new Error('The selected export format is not supported.');
+  if (!['ogg', 'wav', 'flac', 'roblox-flac', 'mp3', 'm4a', 'opus'].includes(ext)) throw new Error('The selected export format is not supported.');
   const requestedCeiling = settings.targetDbfs === '' || settings.targetDbfs == null ? null : Number(settings.targetDbfs);
   if (requestedCeiling != null && (!Number.isFinite(requestedCeiling) || requestedCeiling < -30 || requestedCeiling > 0)) throw new Error('Peak ceiling must be between -30 and 0 dBFS.');
   let inputPeak = 0;

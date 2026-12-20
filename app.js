@@ -478,6 +478,7 @@ function updateQualityUI() {
     ogg: { min: 0, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale 0 to 10 · Default Q6', help: 'Q0 is the lowest quality; Q10 is the highest quality.' },
     wav: { fixed: true, description: 'Lossless · 32-bit floating-point PCM', help: 'WAV exports full-precision floating-point audio. There is no quality slider.' },
     flac: { min: 0, max: 12, step: 1, value: 5, label: 'Compression level', description: 'Lossless · 24-bit audio · Compression 0 to 12', help: 'Higher levels make smaller files and take longer to encode; audio quality is unchanged.' },
+    'roblox-flac': { fixed: true, description: 'Roblox upload · lossless FLAC · 24-bit · mono · 48 kHz', help: 'Maximum lossless FLAC compression at Roblox’s 48 kHz upload limit. Roblox still encodes the audio, but this avoids lossy pre-compression.' },
     mp3: { min: 0, max: 9, step: 1, value: 2, label: 'MP3 VBR quality', description: 'Lossy · VBR quality 0 to 9, or 320 kbps CBR', help: 'VBR 0 is highest quality; VBR 9 prioritizes smaller files. CBR can be set to 320 kbps.' },
     m4a: { min: 64, max: 320, step: 16, value: 192, label: 'AAC bitrate', description: 'Lossy · AAC bitrate 64 to 320 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' },
     opus: { min: 32, max: 256, step: 8, value: 128, label: 'Opus bitrate', description: 'Lossy · Opus bitrate 32 to 256 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' }
@@ -532,7 +533,7 @@ function getSettings() {
   if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
 
   const qualityRanges = {
-    ogg: [0, 10], wav: [0, 0], flac: [0, 12],
+    ogg: [0, 10], wav: [0, 0], flac: [0, 12], 'roblox-flac': [0, 0],
     mp3: [0, els.mp3Mode.value === '320' ? 320 : 9],
     m4a: [64, 320], opus: [32, 256]
   };
@@ -740,9 +741,17 @@ async function measureEncodedOutput(engine, outputName) {
   }
 }
 
+function outputExtension(format) {
+  return format === 'roblox-flac' ? 'flac' : format;
+}
+
+function outputFormatLabel(format) {
+  return format === 'roblox-flac' ? 'Roblox FLAC' : format.toUpperCase();
+}
+
 function outputConfig(settings, sampleRate) {
   const { format, quality } = settings;
-  const extension = format;
+  const extension = outputExtension(format);
   const outputName = `mastered-audio.${extension}`;
   if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 384000) {
     throw new Error('The processing sample rate is invalid.');
@@ -752,7 +761,7 @@ function outputConfig(settings, sampleRate) {
   args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
   if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
   else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
-  else if (format === 'flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(Math.round(quality)));
+  else if (format === 'flac' || format === 'roblox-flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(format === 'roblox-flac' ? 12 : Math.round(quality)));
   else if (format === 'mp3') {
     args.push('-c:a', 'libmp3lame');
     if (quality > 10) args.push('-b:a', `${Math.round(quality)}k`);
@@ -765,7 +774,7 @@ function outputConfig(settings, sampleRate) {
 }
 
 function mimeFor(format) {
-  return ({ ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', mp3: 'audio/mpeg', m4a: 'audio/mp4', opus: 'audio/ogg' })[format] || 'application/octet-stream';
+  return ({ ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', 'roblox-flac': 'audio/flac', mp3: 'audio/mpeg', m4a: 'audio/mp4', opus: 'audio/ogg' })[format] || 'application/octet-stream';
 }
 
 function waitForWorker(worker, samples, sourceRate, settings) {
@@ -911,13 +920,13 @@ async function processSelectedFile() {
         pass === 0 ? 'Encoding your master' : 'Matching exported levels',
         92 + pass,
         pass === 0
-          ? `Exporting ${settings.format.toUpperCase()} · ${processed.sampleRate.toLocaleString()} Hz`
-          : `Checking ${settings.format.toUpperCase()} decode and applying a level correction`
+          ? `Exporting ${outputFormatLabel(settings.format)} · ${processed.sampleRate.toLocaleString()} Hz`
+          : `Checking ${outputFormatLabel(settings.format)} decode and applying a level correction`
       );
       const encodeCode = await engine.exec(args);
-      if (encodeCode !== 0) throw new Error(`The ${settings.format.toUpperCase()} encoder did not finish successfully. Try another export format.`);
+      if (encodeCode !== 0) throw new Error(`The ${outputFormatLabel(settings.format)} encoder did not finish successfully. Try another export format.`);
 
-      setProgress('Verifying exported levels', 96, `Measuring the decoded ${settings.format.toUpperCase()} file`);
+      setProgress('Verifying exported levels', 96, `Measuring the decoded ${outputFormatLabel(settings.format)} file`);
       finalMetrics = await measureEncodedOutput(engine, config.outputName);
 
       const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
@@ -940,7 +949,7 @@ async function processSelectedFile() {
     if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
     currentOutputUrl = URL.createObjectURL(outputBlob);
     outputBlob = null;
-    const downloadName = `Audio.${settings.format}`;
+    const downloadName = `Audio.${outputExtension(settings.format)}`;
     els.downloadLink.href = currentOutputUrl;
     els.downloadLink.download = downloadName;
     els.resultAudio.src = currentOutputUrl;
@@ -980,7 +989,7 @@ async function processSelectedFile() {
     try { if (worker) worker.terminate(); } catch {}
     activeWorker = null;
     if (ffmpeg) {
-      const cleanupNames = [masterName, verifyName, `mastered-audio.${settings.format}`];
+      const cleanupNames = [masterName, verifyName, `mastered-audio.${outputExtension(settings.format)}`];
       for (let index = 0; index < filesToProcess.length; index++) {
         const extension = (filesToProcess[index].name.match(/\.([a-z0-9]+)$/i)?.[1] || 'audio').toLowerCase().replace(/[^a-z0-9]/g, '') || 'audio';
         cleanupNames.push(`audio-source-${index}.${extension}`, `decoded-source-${index}.f32`);
