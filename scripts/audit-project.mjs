@@ -23,6 +23,10 @@ const required = [
   'docs/troubleshooting.md',
   'docs/file-support.md',
   'docs/queue-and-waveforms.md',
+  'docs/audio-processing/index.md',
+  'docs/audio-processing/waveform-rendering.md',
+  'docs/audio-processing/boundary-silence.md',
+  'docs/audio-processing/queue-assembly.md',
   'docs/known-limitations.md',
   'docs/ffmpeg-runtime.md',
   'docs/deployment-operations.md',
@@ -78,7 +82,7 @@ if (deployment.framework !== 'other' || deployment.outputDirectory !== '.' || de
   process.stdout.write('VALID  vercel.json deployment settings\n');
 }
 
-for (const dir of ['assets', 'config', 'docs', 'locales', 'scripts', 'tests']) {
+for (const dir of ['assets', 'config', 'docs', 'docs/audio-processing', 'locales', 'scripts', 'tests']) {
   const entries = await readdir(new URL(dir, root));
   process.stdout.write(`DIR  ${dir}/ (${entries.length} entries)\n`);
 }
