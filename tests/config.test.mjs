@@ -26,6 +26,16 @@ test('loudness configuration documents supported ranges', async () => {
   assert.equal(levels.verification.peakLimitHasPriority, true);
 });
 
+
+test('export format configuration documents source sample-rate policy and codec exceptions', async () => {
+  const formats = await readJson('config/export-formats.json');
+  assert.equal(formats.sampleRatePolicy.default, 'preserve-source-rate');
+  assert.equal(formats.sampleRatePolicy.encoderExceptions.mp3, 'nearest-supported-rate');
+  assert.equal(formats.sampleRatePolicy.encoderExceptions.m4a, 'nearest-supported-aac-rate');
+  assert.equal(formats.sampleRatePolicy.encoderExceptions.opus, 'nearest-supported-opus-rate');
+  assert.equal(formats.sampleRatePolicy.reportedValue, 'decoded-export-sample-rate');
+});
+
 test('English locale includes the primary UI labels', async () => {
   const locale = await readJson('locales/en-US.json');
   assert.equal(locale.appName, 'Redacted Bot');
