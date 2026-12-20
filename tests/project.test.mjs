@@ -288,6 +288,31 @@ test('format reference contains all supported export formats', async () => {
 });
 
 
+test('track mastering analyzes and applies tonal correction to every queued track independently', async () => {
+  const [app, processor] = await Promise.all([read('app.js'), read('processor.js')]);
+  assert.match(app, /const trackSamples = trimmedParts\.map\(\(part\) => part\.samples\)/);
+  assert.match(app, /worker\.postMessage\(\{ type: 'process', tracks: trackBuffers/);
+  assert.match(processor, /const sourceTracks = \(Array\.isArray\(input\) \? input : \[input\]\)/);
+  assert.match(processor, /const trackInfo = analyzeProfile\(track, effectiveRate/);
+  assert.match(processor, /track = applyTonalCorrections\(track, effectiveRate, correction\)/);
+  assert.match(processor, /trackTonalCorrections\.push\(/);
+});
+
+test('queue and export waveforms use high-resolution signed multichannel peak envelopes', async () => {
+  const [app, waveform] = await Promise.all([read('app.js'), read('waveform.js')]);
+  assert.match(app, /createWaveformPeaksFromChannels\(channels, 32768\)/);
+  assert.match(app, /createWaveformPeaksFromChannels\(\[left, right\], 32768\)/);
+  assert.doesNotMatch(waveform, /Math\.max\(-1, Math\.min\(1, minimum\)\)/);
+});
+
+test('combined-track joins trim short boundary silences and discard silent queue items', async () => {
+  const [app, silence] = await Promise.all([read('app.js'), read('silence.js')]);
+  assert.match(app, /minimumSilenceMs: 20/);
+  assert.match(app, /removeAllSilence: true/);
+  assert.match(app, /filter\(\(part\) => part\.samples\.length > 0\)/);
+  assert.match(silence, /options\.removeAllSilence === true/);
+});
+
 test('project source files contain no comments or console output', async () => {
   const paths = [
     'app.js', 'processor.js', 'ffmpeg-worker.js', 'media-input.js',
