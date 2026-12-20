@@ -255,14 +255,20 @@ async function decodeQueueWaveformWithFFmpeg(file) {
   const engine = await ensureFFmpeg({ quiet: true });
   try {
     await engine.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
-    const code = await engine.exec(['-hide_banner', '-loglevel', 'error', '-i', inputName, '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '1', '-ar', '12000', '-f', 'f32le', '-acodec', 'pcm_f32le', outputName]);
+    const code = await engine.exec(['-hide_banner', '-loglevel', 'error', '-i', inputName, '-map', '0:a:0', '-vn', '-sn', '-dn', '-ac', '2', '-ar', '24000', '-f', 'f32le', '-acodec', 'pcm_f32le', outputName]);
     if (code !== 0) throw new Error('The audio stream could not be decoded for its waveform.');
     const bytes = await engine.readFile(outputName);
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 4 || bytes.byteLength % 4 !== 0) throw new Error('The decoded waveform data is incomplete.');
-    const samples = bytes.byteOffset % 4 === 0
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8 || bytes.byteLength % 8 !== 0) throw new Error('The decoded waveform data is incomplete.');
+    const interleaved = bytes.byteOffset % 4 === 0
       ? new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4)
       : new Float32Array(bytes.slice().buffer);
-    return { peaks: createWaveformPeaks(samples, 1600), duration: samples.length / 12000 };
+    const left = new Float32Array(interleaved.length / 2);
+    const right = new Float32Array(interleaved.length / 2);
+    for (let index = 0; index < left.length; index++) {
+      left[index] = interleaved[index * 2];
+      right[index] = interleaved[index * 2 + 1];
+    }
+    return { peaks: createWaveformPeaksFromChannels([left, right], 32768), duration: left.length / 24000 };
   } finally {
     try { await engine.deleteFile(inputName); } catch {}
     try { await engine.deleteFile(outputName); } catch {}
@@ -280,8 +286,7 @@ function loadQueueWaveform(file) {
       if (!queueWaveformContext || queueWaveformContext.state === 'closed') queueWaveformContext = new AudioContextClass();
       const buffer = await queueWaveformContext.decodeAudioData(await file.arrayBuffer());
       const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
-      const count = Math.min(1600, Math.max(240, Math.ceil(buffer.duration * 30)));
-      result = { peaks: createWaveformPeaksFromChannels(channels, count), duration: buffer.duration };
+      result = { peaks: createWaveformPeaksFromChannels(channels, 32768), duration: buffer.duration };
     } catch {
       result = await decodeQueueWaveformWithFFmpeg(file);
     }
@@ -754,7 +759,9 @@ function waitForWorker(worker, samples, sourceRate, settings) {
     };
     worker.addEventListener('message', onMessage);
     worker.addEventListener('error', onError);
-    worker.postMessage({ type: 'process', samples: samples.buffer, sourceRate, settings }, [samples.buffer]);
+    const tracks = Array.isArray(samples) ? samples : [samples];
+    const trackBuffers = tracks.map((track) => track.buffer);
+    worker.postMessage({ type: 'process', tracks: trackBuffers, sourceRate, settings }, trackBuffers);
   });
 }
 
@@ -834,20 +841,20 @@ async function processSelectedFile() {
     }
     const trimmedParts = decodedParts.map((part, index) => trimBoundarySilence(part, sourceRate, {
       trimStart: index > 0,
-      trimEnd: index < decodedParts.length - 1
-    }));
+      trimEnd: index < decodedParts.length - 1,
+      minimumSilenceMs: 20,
+      removeAllSilence: true,
+    })).filter((part) => part.samples.length > 0);
     const combinedLength = trimmedParts.reduce((total, part) => total + part.samples.length, 0);
     if (!combinedLength || !sourceRate) throw new Error('No audio samples were decoded from the selected files.');
-    let samples = new Float32Array(combinedLength);
-    let sampleOffset = 0;
-    for (const part of trimmedParts) { samples.set(part.samples, sampleOffset); sampleOffset += part.samples.length; }
+    const trackSamples = trimmedParts.map((part) => part.samples);
     decodedParts.length = 0;
     trimmedParts.length = 0;
     setProgress('Combining playback order', 12,
-      `${filesToProcess.length} files · ${formatDuration(samples.length / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
+      `${filesToProcess.length} files · ${formatDuration(combinedLength / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
     worker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     activeWorker = worker;
-    const processed = await waitForWorker(worker, samples, sourceRate, {
+    const processed = await waitForWorker(worker, trackSamples, sourceRate, {
       format: settings.format,
       targetLufs: settings.targetLufs,
       targetDbfs: settings.targetDbfs,
