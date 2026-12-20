@@ -47,7 +47,9 @@ export function trimBoundarySilence(samples, sampleRate, options = {}) {
     ? Math.min(samples.length, (lastActiveFrame + 1) * frameSize) : samples.length;
   const safeEnd = Math.max(startSample, endSample);
   return {
-    samples: samples.slice(startSample, safeEnd),
+    samples: startSample === 0 && safeEnd === samples.length
+      ? samples
+      : samples.slice(startSample, safeEnd),
     trimmedStartSamples: startSample,
     trimmedEndSamples: samples.length - safeEnd
   };
