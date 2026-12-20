@@ -36,15 +36,27 @@ export function trimBoundarySilence(samples, sampleRate, options = {}) {
   }
 
   if (firstActiveFrame < 0) {
-    return { samples: samples.slice(), trimmedStartSamples: 0, trimmedEndSamples: 0 };
+    return {
+      samples: options.removeAllSilence === true ? new Float32Array(0) : samples.slice(),
+      trimmedStartSamples: options.removeAllSilence === true ? samples.length : 0,
+      trimmedEndSamples: 0,
+    };
   }
 
   const leadingFrames = firstActiveFrame;
   const trailingFrames = frameCount - lastActiveFrame - 1;
-  const startSample = options.trimStart !== false && leadingFrames >= minimumSilenceFrames
-    ? firstActiveFrame * frameSize : 0;
-  const endSample = options.trimEnd !== false && trailingFrames >= minimumSilenceFrames
-    ? Math.min(samples.length, (lastActiveFrame + 1) * frameSize) : samples.length;
+  let startSample = 0;
+  let endSample = samples.length;
+  if (options.trimStart !== false && leadingFrames >= minimumSilenceFrames) {
+    startSample = firstActiveFrame * frameSize;
+    const frameEnd = Math.min(samples.length, startSample + frameSize);
+    while (startSample < frameEnd && Math.abs(samples[startSample]) < threshold) startSample++;
+  }
+  if (options.trimEnd !== false && trailingFrames >= minimumSilenceFrames) {
+    endSample = Math.min(samples.length, (lastActiveFrame + 1) * frameSize);
+    const frameStart = lastActiveFrame * frameSize;
+    while (endSample > frameStart && Math.abs(samples[endSample - 1]) < threshold) endSample--;
+  }
   const safeEnd = Math.max(startSample, endSample);
   return {
     samples: startSample === 0 && safeEnd === samples.length
