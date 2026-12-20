@@ -121,10 +121,10 @@ function syncPlayerUI() {
   const previewMuted = previewGainNode ? previewVolume <= 0 : audio.muted || previewVolume <= 0;
   const canSetPreviewVolume = !IS_IOS_DEVICE || Boolean(previewGainNode);
 
-  els.playerPlay.disabled = !hasSource;
-  els.playerSeek.disabled = !hasSource || duration <= 0;
-  els.playerMute.disabled = !hasSource || !canSetPreviewVolume;
-  els.playerVolume.disabled = !hasSource || !canSetPreviewVolume;
+  els.playerPlay.disabled = busy || !hasSource;
+  els.playerSeek.disabled = busy || !hasSource || duration <= 0;
+  els.playerMute.disabled = busy || !hasSource || !canSetPreviewVolume;
+  els.playerVolume.disabled = busy || !hasSource || !canSetPreviewVolume;
   els.playerVolumeHint.textContent = canSetPreviewVolume ? 'Volume' : 'Use device volume buttons';
   els.playerPlayIcon.textContent = audio.paused ? '▶' : 'Ⅱ';
   els.playerPlayText.textContent = audio.paused ? 'Play' : 'Pause';
