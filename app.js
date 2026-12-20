@@ -77,6 +77,11 @@ function drawWaveform() {
   const peakCount = Math.floor(waveform.length / 2);
   const center = pixelHeight / 2;
   const halfHeight = pixelHeight * 0.48;
+  let waveformScale = 0;
+  for (let index = 0; index < peakCount; index++) {
+    waveformScale = Math.max(waveformScale, Math.abs(waveform[index * 2]), Math.abs(waveform[index * 2 + 1]));
+  }
+  waveformScale = waveformScale || 1;
 
   for (let x = 0; x < pixelWidth; x++) {
     const firstPeak = Math.floor(x * peakCount / pixelWidth);
@@ -88,10 +93,8 @@ function drawWaveform() {
       maximum = Math.max(maximum, waveform[peak * 2 + 1]);
     }
     if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) continue;
-    minimum = Math.max(-1, Math.min(1, minimum));
-    maximum = Math.max(-1, Math.min(1, maximum));
-    const top = center - maximum * halfHeight;
-    const bottom = center - minimum * halfHeight;
+    const top = center - maximum / waveformScale * halfHeight;
+    const bottom = center - minimum / waveformScale * halfHeight;
     context.fillStyle = x + 0.5 <= playedUntil ? '#ec456a' : '#623044';
     context.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
@@ -222,6 +225,11 @@ function drawQueueWaveform(canvas, peaks) {
   }
   const peakCount = Math.floor(peaks.length / 2);
   const halfHeight = Math.max(1, height * 0.46);
+  let waveformScale = 0;
+  for (let index = 0; index < peakCount; index++) {
+    waveformScale = Math.max(waveformScale, Math.abs(peaks[index * 2]), Math.abs(peaks[index * 2 + 1]));
+  }
+  waveformScale = waveformScale || 1;
   context.fillStyle = '#d94b78';
   for (let x = 0; x < width; x++) {
     const first = Math.floor(x * peakCount / width);
@@ -233,8 +241,8 @@ function drawQueueWaveform(canvas, peaks) {
       maximum = Math.max(maximum, peaks[index * 2 + 1]);
     }
     if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) continue;
-    const top = center - Math.max(-1, Math.min(1, maximum)) * halfHeight;
-    const bottom = center - Math.max(-1, Math.min(1, minimum)) * halfHeight;
+    const top = center - maximum / waveformScale * halfHeight;
+    const bottom = center - minimum / waveformScale * halfHeight;
     context.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
 }
