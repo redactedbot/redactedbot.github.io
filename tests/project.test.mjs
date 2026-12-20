@@ -261,6 +261,7 @@ test('quality selections survive the post-processing UI refresh and remain forma
   assert.match(app, /const qualitySelections = new Map\(\)/);
   assert.match(app, /qualitySelections\.set\(format, value\)/);
   assert.match(app, /const savedValue = qualitySelections\.get\(format\)/);
+  assert.match(app, /'roblox-flac': 1/);
   assert.doesNotMatch(app, /els\.quality\.value = String\(config\.value\)/);
 });
 

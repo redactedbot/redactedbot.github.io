@@ -538,7 +538,7 @@ function getSettings() {
     m4a: [64, 320], opus: [32, 256]
   };
   const qualityRange = qualityRanges[format];
-  const qualitySteps = { ogg: 1, wav: 1, flac: 1, mp3: 1, m4a: 16, opus: 8 };
+  const qualitySteps = { ogg: 1, wav: 1, flac: 1, 'roblox-flac': 1, mp3: 1, m4a: 16, opus: 8 };
   if (!qualityRange || !Number.isFinite(qualityValue)
       || qualityValue < qualityRange[0] || qualityValue > qualityRange[1]
       || (format !== 'mp3' && qualityValue % qualitySteps[format] !== 0)
