@@ -5,8 +5,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#10070b",
-  "theme_color": "#18070c",
+  "background_color": "#0a0407",
+  "theme_color": "#0a0407",
   "icons": [
     {
       "src": "brand/redacted-bot-mark.svg",
