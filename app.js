@@ -175,8 +175,6 @@ function stopPreviewPlayback() {
 
 function setProcessingLock(locked) {
   const workspace = document.querySelector('.workspace');
-  // Lock every form control, including range sliders that may be rendered outside
-  // the workspace by future layout changes.
   const controls = document.querySelectorAll('button, input, select, textarea');
   for (const control of controls) {
     if (locked && !control.disabled) control.dataset.processingWasDisabled = 'false';
@@ -838,8 +836,6 @@ els.resultAudio.addEventListener('play', () => {
   }
   syncPlayerUI();
 });
-// Capture slider interactions before individual controls can react. This also
-// covers touch, keyboard, and custom range-slider event handlers.
 for (const eventName of ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'input', 'change']) {
   document.addEventListener(eventName, (event) => {
     if (!busy || !event.target?.matches?.('input[type="range"]')) return;
