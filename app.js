@@ -6,7 +6,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -144,11 +144,32 @@ function getSettings() {
   const quality = Number(els.quality.value);
   let qualityValue = quality;
   if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
-  if (!Number.isFinite(Number(els.targetLufs.value)) || els.targetLufs.value.trim() === '') throw new Error('Enter a target loudness between −30 and +20 LUFS.');
+
+  const qualityRanges = {
+    ogg: [-1, 10], wav: [0, 0], flac: [0, 12],
+    mp3: [0, els.mp3Mode.value === '320' ? 320 : 9],
+    m4a: [64, 320], opus: [32, 256]
+  };
+  const qualityRange = qualityRanges[format];
+  if (!qualityRange || !Number.isFinite(qualityValue)
+      || qualityValue < qualityRange[0] || qualityValue > qualityRange[1]
+      || (format === 'mp3' && els.mp3Mode.value === '320' && qualityValue !== 320)) {
+    throw new Error('The selected export quality is outside its supported range.');
+  }
+  if (format !== 'wav' && !Number.isInteger(qualityValue)) {
+    throw new Error('Choose a valid whole-number export quality or bitrate.');
+  }
+
+  if (els.targetLufs.value.trim() === '' || !Number.isFinite(Number(els.targetLufs.value))) {
+    throw new Error('Enter a target loudness between −30 and +20 LUFS.');
+  }
   const targetLufs = Number(els.targetLufs.value);
   if (targetLufs < -30 || targetLufs > 20) throw new Error('Target loudness must be between −30 and +20 LUFS.');
+
   const targetDbfs = els.targetDbfs.value.trim();
-  if (targetDbfs !== '' && (!Number.isFinite(Number(targetDbfs)) || Number(targetDbfs) < -30 || Number(targetDbfs) > 30)) throw new Error('Peak ceiling must be between −30 and +30 dBFS.');
+  if (targetDbfs !== '' && (!Number.isFinite(Number(targetDbfs)) || Number(targetDbfs) < -30 || Number(targetDbfs) > 0)) {
+    throw new Error('Peak ceiling must be between −30 and 0 dBFS.');
+  }
   return { format, quality: qualityValue, targetLufs, targetDbfs };
 }
 
@@ -385,7 +406,7 @@ async function processSelectedFile() {
 
     let gainCorrectionDb = 0;
     let finalMetrics = null;
-    const maxLevelPasses = 4;
+    const maxLevelPasses = 8;
     for (let pass = 0; pass < maxLevelPasses; pass++) {
       const adjustedSamples = new Float32Array(masteredSamples.length);
       const linearGain = 10 ** (gainCorrectionDb / 20);
@@ -410,11 +431,11 @@ async function processSelectedFile() {
       const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
       const peakHeadroom = processed.ceiling == null ? Infinity : processed.ceiling - finalMetrics.measuredPeak;
       const peakIsSafe = processed.ceiling == null || peakHeadroom >= -0.02;
-      if (Math.abs(loudnessError) <= 0.02 && peakIsSafe) break;
+      if (Math.abs(loudnessError) <= 0.05 && peakIsSafe) break;
 
       const correctionDb = Math.min(loudnessError, peakHeadroom);
       if (pass === maxLevelPasses - 1 || Math.abs(correctionDb) < 0.01) break;
-      gainCorrectionDb += Math.max(-2, Math.min(2, correctionDb));
+      gainCorrectionDb += Math.max(-6, Math.min(6, correctionDb));
     }
 
     const outputBytes = await engine.readFile(config.outputName);
@@ -434,13 +455,29 @@ async function processSelectedFile() {
     els.resultProfile.textContent = processed.profile;
     els.resultPanel.hidden = false;
 
-    const ceilingLimited = processed.ceiling != null
-      && finalMetrics.measuredPeak >= processed.ceiling - 0.05
-      && settings.targetLufs - finalMetrics.measuredLufs > 0.05;
-    const completionDetail = ceilingLimited
-      ? `${downloadName} · peak limit reached, so the LUFS target could not be raised further · ${humanBytes(outputBlob.size)}`
-      : `${downloadName} · decoded export measured · ${humanBytes(outputBlob.size)} · ${formatDuration(processed.duration)}`;
-    setProgress('Finished', 100, completionDetail);
+    const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
+    const loudnessMet = Math.abs(loudnessError) <= 0.05;
+    const peakMet = processed.ceiling == null || finalMetrics.measuredPeak <= processed.ceiling + 0.02;
+    const fullyVerified = loudnessMet && peakMet;
+    const ceilingLimited = !loudnessMet && processed.ceiling != null
+      && finalMetrics.measuredPeak >= processed.ceiling - 0.05 && loudnessError > 0;
+    els.resultStatus.classList.toggle('warning', !fullyVerified);
+    els.resultStatusText.textContent = fullyVerified ? 'Targets verified' : 'Review levels';
+    const statusNotes = [
+      `Requested ${settings.targetLufs.toFixed(2)} LUFS; decoded export measured ${finalMetrics.measuredLufs.toFixed(2)} LUFS.`,
+      `Sample peak: ${finalMetrics.measuredPeak.toFixed(2)} dBFS.`
+    ];
+    if (ceilingLimited) {
+      statusNotes.push('The peak ceiling prevented the requested loudness from being reached.');
+    } else if (!loudnessMet) {
+      statusNotes.push(`The loudness target remained outside the ±0.05 LU tolerance after ${maxLevelPasses} encode/decode checks.`);
+    }
+    if (!peakMet) {
+      statusNotes.push('The decoded sample peak is above the requested ceiling; do not treat this file as meeting that limit.');
+    }
+    els.resultNote.textContent = statusNotes.join(' ');
+    const completionDetail = `${downloadName} · ${fullyVerified ? 'both targets verified' : 'review the level result'} · ${finalMetrics.measuredLufs.toFixed(2)} LUFS · ${finalMetrics.measuredPeak.toFixed(2)} dBFS · ${humanBytes(outputBlob.size)}`;
+    setProgress(fullyVerified ? 'Finished — targets verified' : 'Exported — review levels', 100, completionDetail);
     els.processButtonText.textContent = 'Master created';
   } catch (error) {
     console.error(error);
