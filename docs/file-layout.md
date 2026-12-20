@@ -10,15 +10,12 @@
 │   └── icons/
 ├── config/
 ├── docs/
+│   ├── operations/
+│   └── quality/
 ├── locales/
 ├── scripts/
-├── tests/
-├── index.html
-├── styles.css
-├── app.js
-├── media-input.js
-├── processor.js
-└── ffmpeg-worker.js
+└── tests/
+    └── fixtures/
 ```
 
-The root application files are kept at the top level for direct GitHub Pages hosting. Supporting assets and project maintenance files are grouped into their own directories.
+The root application files remain at the top level for direct GitHub Pages hosting. Supporting assets, configuration, documentation, automation, and tests are grouped into their own directories. Git tracks directories through their files; empty directories are not stored.
