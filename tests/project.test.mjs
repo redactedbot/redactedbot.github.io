@@ -333,13 +333,14 @@ test('project source files contain no comments or console output', async () => {
 });
 
 
-test('combined tracks trim only sustained silence at their joining edges', async () => {
+test('combined tracks trim short boundary silences and remove silent queued files', async () => {
   const [app, silence] = await Promise.all([read('app.js'), read('silence.js')]);
   assert.match(app, /trimBoundarySilence\(part, sourceRate, \{/);
   assert.match(app, /trimStart: index > 0/);
   assert.match(app, /trimEnd: index < decodedParts\.length - 1/);
-  assert.match(app, /for \(const part of trimmedParts\) \{ samples\.set\(part\.samples, sampleOffset\); sampleOffset \+= part\.samples\.length; \}/);
-  assert.match(silence, /minimumSilenceMs.*: 80/);
+  assert.match(app, /minimumSilenceMs: 20/);
+  assert.match(app, /removeAllSilence: true/);
+  assert.match(app, /filter\(\(part\) => part\.samples\.length > 0\)/);
   assert.match(silence, /thresholdDb.*: -60/);
   assert.match(silence, /firstActiveFrame/);
   assert.match(silence, /lastActiveFrame/);
@@ -347,7 +348,7 @@ test('combined tracks trim only sustained silence at their joining edges', async
 
 test('queue waveforms support multichannel decoding and a FFmpeg fallback', async () => {
   const [app, waveform] = await Promise.all([read('app.js'), read('waveform.js')]);
-  assert.match(app, /createWaveformPeaksFromChannels\(channels, count\)/);
+  assert.match(app, /createWaveformPeaksFromChannels\\(channels, 32768\\)/);
   assert.match(app, /decodeQueueWaveformWithFFmpeg/);
   assert.match(app, /'-map', '0:a:0'/);
   assert.match(app, /queueWaveformDecodeQueue/);
