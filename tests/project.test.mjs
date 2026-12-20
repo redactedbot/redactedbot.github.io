@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 
 test('GitHub Pages entry point and runtime files exist', async () => {
-  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', 'waveform.js', '.nojekyll', 'tests/audio-math.test.mjs', 'tests/waveform.test.mjs']) {
+  for (const path of ['index.html', 'styles.css', 'app.js', 'processor.js', 'ffmpeg-worker.js', '.nojekyll', 'tests/audio-math.test.mjs']) {
     await assert.doesNotReject(access(new URL(path, root)), path);
   }
 });
@@ -30,21 +30,33 @@ test('removed header and disclosures stay absent from the page', async () => {
   assert.doesNotMatch(css, /\.intro|\.processing-note|\.privacy-note|\.fine-print/);
 });
 
-test('page and waveform use a consistent dark-crimson palette', async () => {
-  const [css, waveform, manifestText, html] = await Promise.all([
-    read('styles.css'), read('waveform.js'), read('assets/manifest.webmanifest'), read('index.html')
+test('page keeps the dark-crimson palette and has no waveform feature', async () => {
+  const [css, html, manifestText, app, processor] = await Promise.all([
+    read('styles.css'), read('index.html'), read('assets/manifest.webmanifest'),
+    read('app.js'), read('processor.js')
   ]);
   const metadata = JSON.parse(manifestText);
   assert.equal(metadata.background_color, '#0a0407');
   assert.equal(metadata.theme_color, '#0a0407');
   assert.match(html, /name="theme-color" content="#0a0407"/);
-  assert.match(css, /--bg: #0a0407/);
-  assert.match(css, /--accent: #e52d55/);
-  assert.match(css, /rgba\(255, 105, 139/);
-  assert.match(waveform, /ctx\.fillStyle = '#861338'/);
-  assert.match(waveform, /ctx\.fillStyle = '#e23a62'/);
-  assert.doesNotMatch(css + waveform, /#(?:3232c8|6464dc|080811|b8b9ff|8585ed)/i);
+  assert.match(css, /--page: #090407/);
+  assert.match(css, /--accent: #d72e54/);
+  assert.doesNotMatch(html + app + processor, /waveformCanvas|waveform-card|drawWaveform|createWaveformSummary|waveformSummary/i);
+  assert.doesNotMatch(html, /<canvas/i);
 });
+
+test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
+  const css = await read('styles.css');
+  assert.match(css, /width: min\(calc\(100% - 32px\), 1120px\)/);
+  assert.match(css, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(css, /@media \(max-width: 900px\)/);
+  assert.match(css, /@media \(max-width: 560px\)/);
+  assert.match(css, /@media \(orientation: landscape\) and \(max-height: 640px\)/);
+  assert.match(css, /min-height: 100svh/);
+  assert.doesNotMatch(css, /\bheight:\s*100vh\b/);
+  assert.doesNotMatch(css, /backdrop-filter/i);
+});
+
 
 test('iPad Safari uses the lower-memory audio path', async () => {
   const [app, processor, css] = await Promise.all([
@@ -63,8 +75,8 @@ test('iPad Safari uses the lower-memory audio path', async () => {
   assert.match(processor, /settings\.mobileMemoryMode \? 8 : 30/);
   assert.match(processor, /upperAbs = null/);
   assert.match(processor, /combinedEst = null/);
-  assert.match(css, /@supports \(-webkit-touch-callout: none\)/);
-  assert.match(css, /backdrop-filter: none !important/);
+  assert.match(css, /@media \(orientation: landscape\) and \(max-height: 640px\)/);
+  assert.doesNotMatch(css, /backdrop-filter/i);
 });
 
 test('application DOM lookups are backed by HTML IDs', async () => {
@@ -100,19 +112,6 @@ test('encoded exports are measured after decoding', async () => {
   assert.match(processor, /relativeGate = .* - 10/);
 });
 
-test('waveform preview is rendered from source samples without a download link', async () => {
-  const [html, app, processor] = await Promise.all([
-    read('index.html'), read('app.js'), read('processor.js')
-  ]);
-  assert.match(html, /<canvas id="waveformCanvas"/);
-  assert.match(html, /STATIC IMAGE/);
-  assert.match(app, /import \{ drawWaveform \} from '\.\/waveform\.js'/);
-  assert.match(app, /drawWaveform\(els\.waveformCanvas, processed\.waveformSummary/);
-  assert.match(processor, /import \{ createWaveformSummary \} from '\.\/waveform\.js'/);
-  assert.match(processor, /createWaveformSummary\(mono, 1920\)/);
-  assert.match(processor, /waveformSummary,/);
-  assert.doesNotMatch(html, /download=["'][^"']*waveform/i);
-});
 
 test('OGG settings accept Q0-Q10 and pass the selected value to libvorbis', async () => {
   const [app, formatsText] = await Promise.all([
