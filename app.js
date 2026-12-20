@@ -10,7 +10,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), playerMute: $('playerMute'), playerVolume: $('playerVolume'), playerVolumeHint: $('playerVolumeHint'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -716,6 +716,8 @@ async function processSelectedFile() {
     els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
     els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
+    const tonalCorrection = processed.tonalCorrection || { bassDb: 0, trebleDb: 0 };
+    els.resultTonalEq.textContent = `Bass ${tonalCorrection.bassDb.toFixed(1)} dB · Treble ${tonalCorrection.trebleDb.toFixed(1)} dB`;
     els.resultPanel.hidden = false;
     currentWaveformPeaks = finalMetrics.waveformPeaks;
     syncPlayerUI();

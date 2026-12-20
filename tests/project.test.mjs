@@ -149,6 +149,20 @@ test('custom audio player controls are connected to the audio element', async ()
   assert.match(css, /\.player-seek/);
 });
 
+
+test('automatic tonal EQ is applied and shown in the export results', async () => {
+  const [html, app, processor, architecture] = await Promise.all([
+    read('index.html'), read('app.js'), read('processor.js'), read('docs/architecture.md')
+  ]);
+  assert.match(html, /id="resultTonalEq"/);
+  assert.match(app, /resultTonalEq\.textContent/);
+  assert.match(processor, /function analyzeProfile/);
+  assert.match(processor, /estimateTonalCorrections/);
+  assert.match(processor, /applyTonalCorrections/);
+  assert.match(architecture, /aggregate mix/);
+  assert.match(architecture, /cannot identify or independently equalize vocal and instrumental stems/);
+});
+
 test('downloaded audio keeps the original filename without a mastered suffix', async () => {
   const app = await read('app.js');
   assert.ok(app.includes('const downloadName = `') && app.includes('${originalStem}.${settings.format}`;'));

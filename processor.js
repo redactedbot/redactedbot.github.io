@@ -399,7 +399,47 @@ function analyzeProfile(mono, fs, maximumSeconds = 30) {
   else if (warmthRatio > 1.25) character = 'Warm Midrange (Acoustic Guitar / Keys / Horns)';
   else if (percussiveFactor > 0.50) character = 'Transient-Rich / Rhythmic';
   else character = 'Balanced Full-Range Mix';
-  return { character, sub_ratio: subRatio, warmth_ratio: warmthRatio, brightness_ratio: brightnessRatio, percussive_factor: percussiveFactor, dynamic_factor: dynamicFactor };
+  return { character, sub_ratio: subRatio, warmth_ratio: warmthRatio, brightness_ratio: brightnessRatio, percussive_factor: percussiveFactor, dynamic_factor: dynamicFactor, noisy_highs: noisyHighs };
+}
+
+export function estimateTonalCorrections(info = {}, sampleRate = 48000) {
+  const subRatio = Math.max(0, Number(info.sub_ratio) || 0);
+  const warmthRatio = Math.max(0, Number(info.warmth_ratio) || 0);
+  const brightnessRatio = Math.max(0, Number(info.brightness_ratio) || 0);
+  const percussive = clamp(Number(info.percussive_factor) || 0, 0, 1);
+  const noisyHighs = info.noisy_highs === true;
+
+  const bassExcess = clamp((subRatio - 0.58) / 0.95, 0, 1);
+  const warmthProtection = clamp((warmthRatio - 0.90) / 1.25, 0, 1);
+  const bassProtection = 1 - 0.12 * percussive;
+  const bassCut = Math.min(2.4, 2.35 * bassExcess * (1 - 0.28 * warmthProtection) * bassProtection);
+
+  const trebleExcess = clamp((brightnessRatio - 0.36) / 0.72, 0, 1);
+  const transientProtection = Math.max(0.35, 1 - 0.48 * percussive - (noisyHighs ? 0.20 : 0));
+  const trebleCut = sampleRate >= 16000
+    ? Math.min(2.0, 2.0 * trebleExcess * transientProtection)
+    : 0;
+
+  return {
+    bassDb: bassCut < 0.05 ? 0 : -bassCut,
+    trebleDb: trebleCut < 0.05 ? 0 : -trebleCut,
+  };
+}
+
+export function applyTonalCorrections(signal, sampleRate, correction = {}) {
+  const requestedBass = Number.isFinite(correction.bassDb) ? correction.bassDb : 0;
+  const requestedTreble = Number.isFinite(correction.trebleDb) ? correction.trebleDb : 0;
+  const bassDb = clamp(requestedBass, -2.4, 0);
+  const trebleDb = clamp(requestedTreble, -2.0, 0);
+  let output = signal;
+
+  if (bassDb < -0.05) {
+    output = shelf(output, Math.min(145, sampleRate * 0.28), bassDb, sampleRate, 'low');
+  }
+  if (trebleDb < -0.05 && sampleRate >= 16000) {
+    output = shelf(output, Math.min(6200, sampleRate * 0.36), trebleDb, sampleRate, 'high');
+  }
+  return output;
 }
 
 function adaptiveProfile(targetLufs, info) {
@@ -785,6 +825,14 @@ export async function processAudio(input, sourceRate, settings) {
   reportProgress('Analyzing mix profile', 16, 'Detecting bass, warmth, brightness and transients');
   await yieldControl();
   const info = analyzeProfile(mono, fs, settings.mobileMemoryMode ? 8 : 30);
+  const tonalCorrection = estimateTonalCorrections(info, fs);
+  reportProgress(
+    'Balancing bass and treble',
+    21,
+    `Bass ${tonalCorrection.bassDb.toFixed(1)} dB · treble ${tonalCorrection.trebleDb.toFixed(1)} dB`
+  );
+  await yieldControl();
+  mono = applyTonalCorrections(mono, fs, tonalCorrection);
   const profile = adaptiveProfile(targetLufs, info);
   reportProgress('Cleaning low frequencies', 26, 'Separating and balancing the sub-bass band');
   await yieldControl();
@@ -884,6 +932,7 @@ export async function processAudio(input, sourceRate, settings) {
     duration,
     bandwidth,
     profile: info.character,
+    tonalCorrection,
     measuredLufs,
     measuredPeak,
     ceiling: targetCeiling,

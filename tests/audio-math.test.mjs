@@ -7,7 +7,9 @@ import {
   maxAbs,
   percentile,
   rms,
-  processAudio
+  processAudio,
+  estimateTonalCorrections,
+  applyTonalCorrections
 } from '../processor.js';
 
 function sine(sampleRate, seconds, amplitude = 1, frequency = 997) {
@@ -106,6 +108,75 @@ test('percentile quickselect matches a sorted reference over deterministic data'
 
 
 
+
+test('automatic tonal correction stays neutral for a balanced mix profile', () => {
+  const correction = estimateTonalCorrections({
+    sub_ratio: 0.42,
+    warmth_ratio: 1.0,
+    brightness_ratio: 0.24,
+    percussive_factor: 0.15,
+    noisy_highs: false
+  }, 48000);
+  assert.deepEqual(correction, { bassDb: 0, trebleDb: 0 });
+});
+
+test('automatic tonal correction detects excess bass and treble with bounded cuts', () => {
+  const correction = estimateTonalCorrections({
+    sub_ratio: 1.6,
+    warmth_ratio: 1.0,
+    brightness_ratio: 1.1,
+    percussive_factor: 0.1,
+    noisy_highs: false
+  }, 48000);
+  assert.ok(correction.bassDb <= -1.5 && correction.bassDb >= -2.4);
+  assert.ok(correction.trebleDb <= -1.5 && correction.trebleDb >= -2.0);
+});
+
+test('automatic treble correction protects bright transient-heavy content', () => {
+  const smooth = estimateTonalCorrections({
+    sub_ratio: 0.4,
+    warmth_ratio: 1.0,
+    brightness_ratio: 1.1,
+    percussive_factor: 0.1,
+    noisy_highs: false
+  }, 48000);
+  const percussive = estimateTonalCorrections({
+    sub_ratio: 0.4,
+    warmth_ratio: 1.0,
+    brightness_ratio: 1.1,
+    percussive_factor: 0.95,
+    noisy_highs: true
+  }, 48000);
+  assert.ok(percussive.trebleDb > smooth.trebleDb);
+});
+
+test('automatic low and high shelves reduce extremes while preserving vocal presence', () => {
+  const sampleRate = 48000;
+  const samples = new Float32Array(sampleRate * 2);
+  for (let i = 0; i < samples.length; i++) {
+    const time = i / sampleRate;
+    samples[i] = 0.35 * Math.sin(2 * Math.PI * 60 * time)
+      + 0.15 * Math.sin(2 * Math.PI * 1000 * time)
+      + 0.28 * Math.sin(2 * Math.PI * 8000 * time);
+  }
+  const corrected = applyTonalCorrections(samples, sampleRate, { bassDb: -2, trebleDb: -2 });
+  const amplitudeAt = (signal, frequency) => {
+    const start = sampleRate / 2;
+    let real = 0;
+    let imaginary = 0;
+    for (let i = start; i < signal.length; i++) {
+      const phase = 2 * Math.PI * frequency * i / sampleRate;
+      real += signal[i] * Math.cos(phase);
+      imaginary += signal[i] * Math.sin(phase);
+    }
+    const length = signal.length - start;
+    return 2 * Math.hypot(real, imaginary) / length;
+  };
+  assert.ok(amplitudeAt(corrected, 60) < amplitudeAt(samples, 60) * 0.85);
+  assert.ok(amplitudeAt(corrected, 8000) < amplitudeAt(samples, 8000) * 0.85);
+  const vocalPresenceRatio = amplitudeAt(corrected, 1000) / amplitudeAt(samples, 1000);
+  assert.ok(vocalPresenceRatio > 0.98 && vocalPresenceRatio < 1.02);
+});
 
 test('WAV and FLAC preserve supported source rates; OGG respects the Vorbis rate limit', () => {
   for (const sourceRate of [8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000, 384000]) {
