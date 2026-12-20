@@ -10,8 +10,6 @@
 │   └── icons/
 ├── config/
 ├── docs/
-│   ├── operations/
-│   └── quality/
 ├── locales/
 ├── scripts/
 └── tests/
