@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#18070c">
+  <meta name="theme-color" content="#0a0407">
   <meta name="description" content="Redacted Bot is a private, browser-based audio processor.">
   <title>Redacted Bot</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/redacted-bot-mark.svg">
@@ -15,12 +15,6 @@
   <div class="page-shell">
 
     <main>
-      <section class="intro">
-        <div class="eyebrow"><span></span> AUDIO TOOLS</div>
-        <h1>Audio processor</h1>
-        <p>Adjust loudness and export an audio file.</p>
-      </section>
-
       <section class="workspace" aria-label="Audio processing">
         <div class="section-heading"><h2>Audio file</h2><span class="section-index">01</span></div>
 
@@ -60,13 +54,13 @@
               </select>
               <span class="select-chevron" aria-hidden="true">⌄</span>
             </div>
-            <div id="formatDescription" class="field-help">Lossy · Quality scale −1 to 10 · Default Q6</div>
+            <div id="formatDescription" class="field-help">Lossy · Quality scale 0 to 10 · Default Q6</div>
           </div>
 
           <div class="setting-card quality-card" id="qualityCard">
             <label class="field-label" for="quality">Quality</label>
             <div class="quality-control" id="qualityControl">
-              <input id="quality" type="range" min="-1" max="10" step="1" value="6">
+              <input id="quality" type="range" min="0" max="10" step="1" value="6">
               <output id="qualityValue" for="quality">Q6</output>
             </div>
             <div id="mp3ModeWrap" class="mp3-mode-wrap" hidden>
@@ -96,8 +90,6 @@
             <div id="ceilingHelp" class="field-help">Leave blank to use the default behavior.</div>
           </div>
         </div>
-
-        <p class="processing-note"><span class="note-mark">✦</span> Adaptive processing is enabled. The source is mixed to mono, analyzed, mastered, then checked again after export.</p>
 
         <button id="processButton" class="process-button" type="button" disabled>
           <span id="processButtonText">Choose a file to begin</span>
@@ -152,8 +144,6 @@
         </section>
       </section>
 
-      <div class="privacy-note"><span class="privacy-dot"></span> Your audio is processed locally. It is not uploaded to a server.</div>
-      <p class="fine-print">This version exports mono audio. Integrated loudness follows the mono K-weighting and two-stage gating method in ITU-R BS.1770-5; clips shorter than 400 ms use one partial measurement window. Peak readings are sample-peak measurements, not true-peak measurements. Long tracks may require more memory than some devices have available.</p>
     </main>
 
   </div>
