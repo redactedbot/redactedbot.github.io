@@ -2,7 +2,7 @@
 
 Redacted Bot runs its decoder and mastering stages locally in browser workers. Long audio files can create substantial temporary memory use: compressed source bytes, decoded PCM, DSP intermediates, encoded output, and verification buffers may coexist. Mobile Safari may terminate a WebContent process under memory pressure without first delivering a catchable JavaScript error.
 
-The mobile path reduces peak memory use in several ways while preserving the source sample rate for formats that support it:
+The mobile path reduces peak memory use in several ways while preserving the source sample rate for formats that support it. Video uploads are demuxed to audio only; video frames are not decoded into images or included in the master.
 
 - The FFmpeg read buffer is transferred to the DSP worker and viewed directly instead of being copied into another full-length PCM buffer.
 - The original and decoded source files are removed from FFmpeg's virtual filesystem after decoding.
