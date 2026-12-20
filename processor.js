@@ -493,6 +493,33 @@ function limiterStage(signal, fs, pushDb, releaseMs = 60) {
  * 75% overlap, a -70 LKFS absolute gate, and a -10 LU relative gate.
  * For shorter clips, a single partial block is used as a practical fallback.
  */
+export function measureSampleStats(signal) {
+  if (!signal || !signal.length) {
+    return { measuredPeak: -120, measuredRms: -120, crestFactor: 0, dcOffsetDbfs: -120 };
+  }
+  let peak = 0;
+  let sumSquares = 0;
+  let sum = 0;
+  for (let i = 0; i < signal.length; i++) {
+    const sample = signal[i];
+    if (!Number.isFinite(sample)) throw new Error('The audio contains invalid samples and cannot be measured.');
+    const absolute = Math.abs(sample);
+    if (absolute > peak) peak = absolute;
+    sumSquares += sample * sample;
+    sum += sample;
+  }
+  const rmsLevel = Math.sqrt(sumSquares / signal.length);
+  const measuredPeak = ampToDb(peak);
+  const measuredRms = ampToDb(rmsLevel);
+  const mean = sum / signal.length;
+  return {
+    measuredPeak,
+    measuredRms,
+    crestFactor: peak > 0 && rmsLevel > 0 ? measuredPeak - measuredRms : 0,
+    dcOffsetDbfs: ampToDb(Math.abs(mean)),
+  };
+}
+
 const BS1770_REFERENCE_RATE = 48000;
 // ITU-R BS.1770-5 Annex 1 K-weighting coefficients at 48 kHz.
 // The digital biquads are converted back through the bilinear transform and
@@ -791,7 +818,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
           type: 'measured',
           result: {
             measuredLufs: measureLufs(samples, sampleRate),
-            measuredPeak: ampToDb(maxAbs(samples)),
+            ...measureSampleStats(samples),
           },
         });
       } catch (error) {
