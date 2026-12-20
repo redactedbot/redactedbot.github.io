@@ -184,24 +184,29 @@ function stopPreviewPlayback() {
 }
 
 function setProcessingLock(locked) {
-  const controls = [
-    els.fileInput, els.removeFile, els.format, els.quality, els.mp3Mode,
-    els.targetLufs, els.targetDbfs, els.playerPlay, els.playerSeek,
-    els.playerMute, els.playerVolume, els.processAnother
-  ];
-  for (const control of controls) control.disabled = locked;
+  const workspace = document.querySelector('.workspace');
+  const controls = workspace?.querySelectorAll('button, input, select, textarea') || [];
+  for (const control of controls) {
+    control.disabled = locked || control.dataset.lockedDisabled === 'true';
+  }
   els.dropZone.setAttribute('aria-disabled', String(locked));
   els.dropZone.tabIndex = locked ? -1 : 0;
-  els.processButton.disabled = locked || !selectedFile;
-  const workspace = document.querySelector('.workspace');
-  if (workspace) workspace.setAttribute('aria-busy', String(locked));
+  els.downloadLink.setAttribute('aria-disabled', String(locked));
+  els.downloadLink.tabIndex = locked ? -1 : 0;
   if (locked) {
+    els.downloadLink.removeAttribute('href');
+    els.downloadLink.style.pointerEvents = 'none';
     stopPreviewPlayback();
     els.resultAudio.pause();
+    els.resultAudio.removeAttribute('src');
+    els.resultAudio.load();
   } else {
+    els.downloadLink.style.pointerEvents = '';
     updateQualityUI();
     syncPlayerUI();
   }
+  els.processButton.disabled = locked || !selectedFile;
+  if (workspace) workspace.setAttribute('aria-busy', String(locked));
 }
 
 async function togglePlayback() {
@@ -244,9 +249,8 @@ function setProgress(stage, percent, detail = '') {
 }
 
 function updateFile(file) {
-  if (!file) return;
+  if (busy || !file) return;
   clearError();
-  if (busy) return;
   const mediaKind = getMediaInputKind(file);
   if (!isSupportedMediaFile(file)) {
     setError('Choose a supported audio or video file. Audio: MP3, WAV, FLAC, OGG, OGA, M4A, AAC, WMA, Opus, AIF or AIFF. Video: MP4, M4V, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, MPG, MPE, TS, MTS, M2TS, 3GP, 3G2 or OGV.');
@@ -601,9 +605,18 @@ async function processSelectedFile() {
   try { settings = getSettings(); }
   catch (error) { setError(error.message); return; }
   busy = true;
-  setProcessingLock(true);
-  els.resultAudio.pause();
   els.resultPanel.hidden = true;
+  currentWaveformPeaks = null;
+  els.resultAudio.pause();
+  els.resultAudio.removeAttribute('src');
+  els.resultAudio.load();
+  els.downloadLink.removeAttribute('href');
+  els.downloadLink.style.pointerEvents = 'none';
+  if (currentOutputUrl) {
+    URL.revokeObjectURL(currentOutputUrl);
+    currentOutputUrl = null;
+  }
+  setProcessingLock(true);
   els.processButtonText.textContent = 'Processing audio…';
   els.progressPanel.hidden = false;
   const baseName = 'audio-source';
@@ -816,11 +829,14 @@ els.playerPlay.addEventListener('click', togglePlayback);
 els.resultAudio.addEventListener('play', () => {
   if (busy) {
     els.resultAudio.pause();
-    els.resultAudio.currentTime = 0;
+    els.resultAudio.removeAttribute('src');
+    els.resultAudio.load();
+    return;
   }
   syncPlayerUI();
 });
 els.playerSeek.addEventListener('input', () => {
+  if (busy) return;
   const duration = els.resultAudio.duration;
   if (!Number.isFinite(duration) || duration <= 0) return;
   const fraction = Number(els.playerSeek.value) / 1000;
@@ -828,17 +844,20 @@ els.playerSeek.addEventListener('input', () => {
   els.playerSeek.style.setProperty('--player-progress', `${fraction * 100}%`);
 });
 els.playerSeek.addEventListener('change', () => {
+  if (busy) return;
   const duration = els.resultAudio.duration;
   if (Number.isFinite(duration) && duration > 0) {
     els.resultAudio.currentTime = duration * (Number(els.playerSeek.value) / 1000);
   }
 });
 els.playerMute.addEventListener('click', () => {
+  if (busy) return;
   const currentVolume = previewGainNode ? previewGainNode.gain.value : els.resultAudio.volume;
   const isMuted = previewGainNode ? currentVolume <= 0 : els.resultAudio.muted || currentVolume <= 0;
   setPreviewVolume(isMuted ? previousPreviewVolume : 0);
 });
 els.playerVolume.addEventListener('input', () => {
+  if (busy) return;
   setPreviewVolume(els.playerVolume.value);
 });
 for (const eventName of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'volumechange', 'emptied']) {
