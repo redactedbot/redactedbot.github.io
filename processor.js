@@ -707,9 +707,16 @@ export async function processAudio(input, sourceRate, settings) {
   const centered = new Float32Array(mono.length);
   for (let i = 0; i < mono.length; i++) centered[i] = mono[i] - mean;
   mono = centered;
+  input = null;
 
   const bandwidth = detectBandwidth(mono, sourceRate);
-  const effectiveRate = chooseRate(sourceRate, bandwidth, ext);
+  const preferredRate = chooseRate(sourceRate, bandwidth, ext);
+  // iPad Safari has a tighter practical memory budget for large typed-array
+  // workloads. Avoid unnecessarily high-rate intermediate buffers there.
+  const mobileRateLimit = ext === 'opus' ? 48000 : 44100;
+  const effectiveRate = settings.mobileMemoryMode
+    ? Math.min(preferredRate, mobileRateLimit)
+    : preferredRate;
   reportProgress('Preparing sample rate', 10, `${sourceRate.toLocaleString()} Hz source · ${effectiveRate.toLocaleString()} Hz processing`);
   await yieldControl();
   if (effectiveRate !== sourceRate) mono = resampleSinc(mono, sourceRate, effectiveRate);
@@ -727,57 +734,73 @@ export async function processAudio(input, sourceRate, settings) {
   const profile = adaptiveProfile(targetLufs, info);
   reportProgress('Cleaning low frequencies', 26, 'Separating and balancing the sub-bass band');
   await yieldControl();
-  const subRaw = lowpassZero(highpassZero(mono, 38, fs), 130, fs);
-  const t0 = shelf(subRaw, 95, profile.sub_shelf_db, fs, 'low');
-  const upperRaw = highpassZero(mono, 130, fs);
+  let subRaw = lowpassZero(highpassZero(mono, 38, fs), 130, fs);
+  let t0 = shelf(subRaw, 95, profile.sub_shelf_db, fs, 'low');
+  subRaw = null;
+  let upperRaw = highpassZero(mono, 130, fs);
 
   reportProgress('Shaping the mix', 36, 'Balancing midrange and high-frequency detail');
   await yieldControl();
-  const t1 = bassTreble(lowpassOne(lowpassOne(upperRaw, 1000, fs), 1000, fs), profile.mid_bass_cut_db, -2, 0, fs);
-  const t2 = bassTreble(highpassOne(highpassOne(upperRaw, 1000, fs), 1000, fs), profile.high_bass_cut_db, profile.treble_db, 1, fs);
+  let t1 = bassTreble(lowpassOne(lowpassOne(upperRaw, 1000, fs), 1000, fs), profile.mid_bass_cut_db, -2, 0, fs);
+  let t2 = bassTreble(highpassOne(highpassOne(upperRaw, 1000, fs), 1000, fs), profile.high_bass_cut_db, profile.treble_db, 1, fs);
+  upperRaw = null;
   const upperCombined = new Float32Array(mono.length);
   for (let i = 0; i < mono.length; i++) upperCombined[i] = t1[i] + t2[i];
+  t1 = null;
+  t2 = null;
   let upperPre = dynamicDeharsh(upperCombined, fs, profile.harsh_guard);
   const upperGain = 6 * dbToAmp(profile.upper_pre_boost_db);
   for (let i = 0; i < upperPre.length; i++) upperPre[i] *= upperGain;
 
   reportProgress('Controlling saturation', 48, 'Applying gentle oversampled harmonic shaping');
   await yieldControl();
-  const upUpper = upsample2(upperPre);
+  let upUpper = upsample2(upperPre);
+  upperPre = null;
   const drive = profile.sat_drive;
   const invTanh = 1 / Math.tanh(drive);
   for (let i = 0; i < upUpper.length; i++) upUpper[i] = Math.tanh(upUpper[i] * drive) * invTanh;
-  const loudUpper = downsample2(upUpper, mono.length);
-  const bassStacked = new Float32Array(t0.length);
+  let loudUpper = downsample2(upUpper, mono.length);
+  upUpper = null;
+  let bassStacked = new Float32Array(t0.length);
   for (let i = 0; i < t0.length; i++) bassStacked[i] = t0[i] * 6;
   let cleanBass = cleanSubBass(bassStacked, loudUpper, fs, profile);
+  bassStacked = null;
+  t0 = null;
 
   reportProgress('Balancing bass and upper mix', 61, 'Reducing masking on loud bass transients');
   await yieldControl();
-  const upperAbs = new Float32Array(loudUpper.length);
+  let upperAbs = new Float32Array(loudUpper.length);
   for (let i = 0; i < loudUpper.length; i++) upperAbs[i] = Math.abs(loudUpper[i]);
   const upperEnv = movingAverage(maximumFilter(upperAbs, Math.max(1, Math.floor(0.008 * fs))), Math.max(1, Math.floor(0.035 * fs)));
-  const combinedEst = new Float32Array(cleanBass.length);
+  upperAbs = null;
+  let combinedEst = new Float32Array(cleanBass.length);
   for (let i = 0; i < cleanBass.length; i++) combinedEst[i] = Math.abs(cleanBass[i]) + upperEnv[i];
   const estPeak = percentile(combinedEst, 0.995);
   if (estPeak > 0) {
-    const trim = new Float32Array(cleanBass.length);
+    let trim = new Float32Array(cleanBass.length);
     for (let i = 0; i < cleanBass.length; i++) {
       const excess = Math.max(0, combinedEst[i] - estPeak * 0.88);
       trim[i] = clamp(1 - (excess / (Math.abs(cleanBass[i]) + 1e-9)) * profile.carve_strength, profile.carve_floor, 1);
     }
-    const smoothTrim = movingAverage(trim, Math.max(1, Math.floor(0.055 * fs)));
+    let smoothTrim = movingAverage(trim, Math.max(1, Math.floor(0.055 * fs)));
+    trim = null;
     for (let i = 0; i < cleanBass.length; i++) cleanBass[i] *= smoothTrim[i];
+    smoothTrim = null;
   }
+  combinedEst = null;
 
-  const combined = new Float32Array(mono.length);
+  let combined = new Float32Array(mono.length);
   for (let i = 0; i < mono.length; i++) combined[i] = cleanBass[i] + loudUpper[i];
+  cleanBass = null;
+  loudUpper = null;
   reportProgress('Mastering loudness', 72, 'Applying adaptive peak control and loudness matching');
   await yieldControl();
-  const stage1 = limiterStage(combined, fs, profile.stage1_push_db, profile.stage1_release_ms);
+  let stage1 = limiterStage(combined, fs, profile.stage1_push_db, profile.stage1_release_ms);
+  combined = null;
   const cleanLufs = measureLufs(stage1, fs);
   const extraPush = clamp(profile.stage2_target_lufs - cleanLufs, 0, profile.stage2_max_push_db);
   let cleanMaster = limiterStage(stage1, fs, extraPush, profile.stage2_release_ms);
+  stage1 = null;
   const masterPeak = maxAbs(cleanMaster);
   if (masterPeak > 0) {
     const g = dbToAmp(-0.2) / masterPeak;
@@ -793,6 +816,8 @@ export async function processAudio(input, sourceRate, settings) {
   const codecSafetyDb = ['ogg', 'opus', 'mp3', 'm4a'].includes(ext) && targetCeiling != null ? 0.4 : 0;
   const processingCeiling = targetCeiling == null ? null : targetCeiling - codecSafetyDb;
   const finalMix = finalLufsAndCeiling(cleanMaster, fs, targetLufs, processingCeiling);
+  cleanMaster = null;
+  mono = null;
   const measuredLufs = measureLufs(finalMix, fs);
   const measuredPeak = ampToDb(maxAbs(finalMix));
   reportProgress('Ready to export', 92, 'Encoding the finished audio file');
