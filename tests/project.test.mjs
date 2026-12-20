@@ -46,6 +46,27 @@ test('page and waveform use a consistent dark-crimson palette', async () => {
   assert.doesNotMatch(css + waveform, /#(?:3232c8|6464dc|080811|b8b9ff|8585ed)/i);
 });
 
+test('iPad Safari uses the lower-memory audio path', async () => {
+  const [app, processor, css] = await Promise.all([
+    read('app.js'), read('processor.js'), read('styles.css')
+  ]);
+  assert.match(app, /const IS_IOS_DEVICE = \/iPad\|iPhone\|iPod\//);
+  assert.match(app, /mobileMemoryMode: IS_IOS_DEVICE/);
+  assert.match(app, /engine\.deleteFile\(rawName\)/);
+  assert.match(app, /engine\.deleteFile\(inputName\)/);
+  assert.match(app, /decodedBytes = null/);
+  assert.doesNotMatch(app, /decodedBytes\.buffer\.slice/);
+  assert.match(app, /masteredSamples = null/);
+  assert.match(app, /outputBytes = null/);
+  assert.match(processor, /settings\.mobileMemoryMode/);
+  assert.match(processor, /mobileRateLimit/);
+  assert.match(processor, /settings\.mobileMemoryMode \? 8 : 30/);
+  assert.match(processor, /upperAbs = null/);
+  assert.match(processor, /combinedEst = null/);
+  assert.match(css, /@supports \(-webkit-touch-callout: none\)/);
+  assert.match(css, /backdrop-filter: none !important/);
+});
+
 test('application DOM lookups are backed by HTML IDs', async () => {
   const [html, app] = await Promise.all([read('index.html'), read('app.js')]);
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
