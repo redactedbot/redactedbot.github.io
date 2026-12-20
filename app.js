@@ -151,8 +151,11 @@ function getSettings() {
     m4a: [64, 320], opus: [32, 256]
   };
   const qualityRange = qualityRanges[format];
+  const qualitySteps = { ogg: 1, wav: 1, flac: 1, mp3: 1, m4a: 16, opus: 8 };
   if (!qualityRange || !Number.isFinite(qualityValue)
       || qualityValue < qualityRange[0] || qualityValue > qualityRange[1]
+      || (format !== 'mp3' && qualityValue % qualitySteps[format] !== 0)
+      || (format === 'mp3' && els.mp3Mode.value !== '320' && !Number.isInteger(qualityValue))
       || (format === 'mp3' && els.mp3Mode.value === '320' && qualityValue !== 320)) {
     throw new Error('The selected export quality is outside its supported range.');
   }
