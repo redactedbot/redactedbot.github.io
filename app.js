@@ -1,3 +1,5 @@
+import { drawWaveform } from './waveform.js';
+
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 
 const $ = (id) => document.getElementById(id);
@@ -6,7 +8,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), waveformCanvas: $('waveformCanvas'), resultAudio: $('resultAudio'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFile = null;
@@ -105,7 +107,7 @@ function resetFileSelection() {
 function updateQualityUI() {
   const format = els.format.value;
   const configs = {
-    ogg: { min: -1, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale −1 to 10 · Default Q6', help: 'Higher values use more bits for better quality.' },
+    ogg: { min: 0, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale 0 to 10 · Default Q6', help: 'Q0 is the lowest quality; Q10 is the highest quality.' },
     wav: { fixed: true, description: 'Lossless · 32-bit floating-point PCM', help: 'WAV exports full-precision floating-point audio. There is no quality slider.' },
     flac: { min: 0, max: 12, step: 1, value: 5, label: 'Compression level', description: 'Lossless · 24-bit audio · Compression 0 to 12', help: 'Higher levels make smaller files and take longer to encode; audio quality is unchanged.' },
     mp3: { min: 0, max: 9, step: 1, value: 2, label: 'MP3 VBR quality', description: 'Lossy · VBR quality 0 to 9, or 320 kbps CBR', help: 'VBR 0 is highest quality; VBR 9 prioritizes smaller files. CBR can be set to 320 kbps.' },
@@ -146,7 +148,7 @@ function getSettings() {
   if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
 
   const qualityRanges = {
-    ogg: [-1, 10], wav: [0, 0], flac: [0, 12],
+    ogg: [0, 10], wav: [0, 0], flac: [0, 12],
     mp3: [0, els.mp3Mode.value === '320' ? 320 : 9],
     m4a: [64, 320], opus: [32, 256]
   };
@@ -482,6 +484,7 @@ async function processSelectedFile() {
     els.resultRate.textContent = `${finalMetrics.sampleRate.toLocaleString()} Hz`;
     els.resultDuration.textContent = `${finalMetrics.durationSeconds.toFixed(2)} s`;
     els.resultProfile.textContent = processed.profile;
+    drawWaveform(els.waveformCanvas, processed.waveformSummary, finalMetrics.durationSeconds);
     els.resultPanel.hidden = false;
 
     const loudnessError = settings.targetLufs - finalMetrics.measuredLufs;
