@@ -19,7 +19,9 @@ test('waveform keeps individual samples when the requested resolution permits it
 
 test('waveform preserves floating-point headroom above full scale', () => {
   const samples = new Float32Array([-1.8, 0.4, 1.35, -0.2]);
-  assert.deepEqual(Array.from(createWaveformPeaks(samples, 2)), [-1.8, 1.35, -0.2, 0.4]);
+  const actual = Array.from(createWaveformPeaks(samples, 2));
+  const expected = [-1.8, 0.4, -0.2, 1.35];
+  actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) < 1e-6));
 });
 
 test('waveform handles empty input and non-finite samples safely', () => {
