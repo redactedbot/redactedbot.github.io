@@ -20,7 +20,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check JavaScript syntax
-        run: npm run check
-      - name: Run repository tests
-        run: npm test
+      - name: Run full verification suite
+        run: npm run verify
