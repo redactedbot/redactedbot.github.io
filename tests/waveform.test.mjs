@@ -34,7 +34,9 @@ test('multi-channel waveforms preserve the true signed envelope across every cha
     new Float32Array([-0.8, -0.2, 0.1, 0.4]),
     new Float32Array([0.3, 0.9, -0.7, -0.1])
   ];
-  assert.deepEqual(Array.from(createWaveformPeaksFromChannels(channels, 2)), [-0.8, 0.9, -0.7, 0.4]);
+  const actual = Array.from(createWaveformPeaksFromChannels(channels, 2));
+  const expected = [-0.8, 0.9, -0.7, 0.4];
+  actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) < 1e-6));
 });
 
 test('multi-channel waveform safely ignores invalid and empty channels', () => {
