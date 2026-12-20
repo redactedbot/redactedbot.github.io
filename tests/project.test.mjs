@@ -35,6 +35,10 @@ test('encoded exports are measured after decoding', async () => {
   assert.match(app, /const maxLevelPasses = 8/);
   assert.match(app, /Targets verified/);
   assert.match(app, /waitForMeasurement\(/);
+  assert.match(app, /const captureSampleRate/);
+  assert.match(app, /sampleRate: decodedSampleRate/);
+  assert.match(app, /durationSeconds: samples.length \/ decodedSampleRate/);
+  assert.match(app, /finalMetrics.sampleRate.toLocaleString\(\)/);
   assert.match(processor, /type === 'measure'/);
   assert.match(processor, /measuredLufs: measureLufs\(samples, sampleRate\)/);
   assert.match(processor, /\.{3}measureSampleStats\(samples\)/);
