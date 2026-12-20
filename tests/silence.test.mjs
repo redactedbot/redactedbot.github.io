@@ -47,6 +47,23 @@ test('silence trimming does not destroy quiet or fully silent source material', 
   assert.equal(silentResult.samples.length, silent.length);
 });
 
+test('silence trimming removes sample-accurate leading and trailing quiet boundaries', () => {
+  const samples = new Float32Array(200);
+  samples.fill(0.00001, 0, 40);
+  samples.fill(0.5, 40, 160);
+  samples.fill(0.00001, 160);
+  const result = trimBoundarySilence(samples, 1000, { minimumSilenceMs: 20 });
+  assert.equal(result.trimmedStartSamples, 40);
+  assert.equal(result.trimmedEndSamples, 40);
+  assert.equal(result.samples.length, 120);
+});
+
+test('a fully silent queued track can be removed without changing default silence handling', () => {
+  const samples = new Float32Array(100);
+  assert.equal(trimBoundarySilence(samples, 1000).samples.length, 100);
+  assert.equal(trimBoundarySilence(samples, 1000, { removeAllSilence: true }).samples.length, 0);
+});
+
 test('silence trimming validates its sample rate and options', () => {
   assert.throws(() => trimBoundarySilence(new Float32Array([0]), 0), RangeError);
   assert.throws(() => trimBoundarySilence(new Float32Array([0]), 1000, { thresholdDb: 1 }), RangeError);
