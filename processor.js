@@ -534,19 +534,22 @@ const BS1770_RLB_FILTER = {
 };
 
 function redesignBiquad(reference, sampleRate) {
+  // Transform the 48 kHz digital transfer function through its bilinear
+  // analog prototype and back at the requested rate. The substitution is
+  // q_ref = ((1-r) + (1+r)q) / ((1+r) + (1-r)q), r = fs / 48000.
+  // Expanding numerator and denominator independently preserves the exact
+  // reference coefficients at 48 kHz and the intended analog response at
+  // other rates.
   const ratio = sampleRate / BS1770_REFERENCE_RATE;
-  const expand = ([p0, p1, p2]) => {
-    const c0 = p0 + p1 + p2;
-    const c1 = 2 * (p0 - p2);
-    const c2 = p0 - p1 + p2;
-    return [
-      c0 + c1 * ratio + c2 * ratio * ratio,
-      2 * c0 - 2 * c2 * ratio * ratio,
-      c0 - c1 * ratio + c2 * ratio * ratio,
-    ];
-  };
-  const b = expand(reference.b);
-  const a = expand(reference.a);
+  const u = 1 - ratio;
+  const v = 1 + ratio;
+  const transform = ([p0, p1, p2]) => [
+    p0 * v * v + p1 * u * v + p2 * u * u,
+    2 * p0 * u * v + p1 * (u * u + v * v) + 2 * p2 * u * v,
+    p0 * u * u + p1 * u * v + p2 * v * v,
+  ];
+  const b = transform(reference.b);
+  const a = transform(reference.a);
   if (!Number.isFinite(a[0]) || Math.abs(a[0]) < 1e-20) {
     throw new Error('The loudness meter could not design its weighting filters.');
   }
