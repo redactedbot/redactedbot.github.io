@@ -39,10 +39,7 @@ test('export format configuration documents source sample-rate policy and codec 
   assert.equal(formats['roblox-flac'].lossless, true);
   assert.equal(formats['roblox-flac'].sampleRateHz, 48000);
   assert.equal(formats['roblox-flac'].channels, 1);
-  assert.equal(formats['roblox-flac'].quality.min, 0);
-  assert.equal(formats['roblox-flac'].quality.max, 12);
-  assert.equal(formats['roblox-flac'].quality.default, 12);
-  assert.equal(formats['roblox-flac'].quality.affectsAudioQuality, false);
+  assert.equal(formats['roblox-flac'].compressionLevel, 12);
 });
 
 test('English locale includes the primary UI labels', async () => {

@@ -485,7 +485,7 @@ function updateQualityUI() {
     ogg: { min: 0, max: 10, step: 1, value: 6, label: 'Vorbis quality', description: 'Lossy · Quality scale 0 to 10 · Default Q6', help: 'Q0 is the lowest quality; Q10 is the highest quality.' },
     wav: { fixed: true, description: 'Lossless · 32-bit floating-point PCM', help: 'WAV exports full-precision floating-point audio. There is no quality slider.' },
     flac: { min: 0, max: 12, step: 1, value: 5, label: 'Compression level', description: 'Lossless · 24-bit audio · Compression 0 to 12', help: 'Higher levels make smaller files and take longer to encode; audio quality is unchanged.' },
-    'roblox-flac': { min: 0, max: 12, step: 1, value: 12, label: 'FLAC compression', description: 'Roblox upload · lossless FLAC · 24-bit · mono · 48 kHz', help: 'Choose FLAC compression from 0 to 12. Higher levels can reduce file size but take longer to encode; every level preserves the same audio quality and loudness.' },
+    'roblox-flac': { fixed: true, label: 'Roblox upload preset', description: 'Lossless FLAC · 24-bit · mono · 48 kHz', help: 'Uses fixed FLAC compression level 12. The compression setting changes file size and encoding time, not audio quality or loudness.' },
     mp3: { min: 0, max: 9, step: 1, value: 2, label: 'MP3 VBR quality', description: 'Lossy · VBR quality 0 to 9, or 320 kbps CBR', help: 'VBR 0 is highest quality; VBR 9 prioritizes smaller files. CBR can be set to 320 kbps.' },
     m4a: { min: 64, max: 320, step: 16, value: 192, label: 'AAC bitrate', description: 'Lossy · AAC bitrate 64 to 320 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' },
     opus: { min: 32, max: 256, step: 8, value: 128, label: 'Opus bitrate', description: 'Lossy · Opus bitrate 32 to 256 kbps', help: 'Higher bitrates generally preserve more detail and create larger files.' }
@@ -538,10 +538,11 @@ function getSettings() {
   const format = els.format.value;
   const quality = Number(els.quality.value);
   let qualityValue = quality;
-  if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
+  if (format === 'roblox-flac') qualityValue = 12;
+  else if (format === 'mp3' && els.mp3Mode.value === '320') qualityValue = 320;
 
   const qualityRanges = {
-    ogg: [0, 10], wav: [0, 0], flac: [0, 12], 'roblox-flac': [0, 12],
+    ogg: [0, 10], wav: [0, 0], flac: [0, 12], 'roblox-flac': [12, 12],
     mp3: [0, els.mp3Mode.value === '320' ? 320 : 9],
     m4a: [64, 320], opus: [32, 256]
   };
@@ -769,7 +770,7 @@ function outputConfig(settings, sampleRate) {
   args.push('-i', 'master.f32', '-map_metadata', '-1', '-fflags', '+bitexact');
   if (format === 'ogg') args.push('-c:a', 'libvorbis', '-q:a', String(quality));
   else if (format === 'wav') args.push('-c:a', 'pcm_f32le');
-  else if (format === 'flac' || format === 'roblox-flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(Math.round(quality)));
+  else if (format === 'flac' || format === 'roblox-flac') args.push('-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-compression_level', String(format === 'roblox-flac' ? 12 : Math.round(quality)));
   else if (format === 'mp3') {
     args.push('-c:a', 'libmp3lame');
     if (quality > 10) args.push('-b:a', `${Math.round(quality)}k`);

@@ -80,14 +80,6 @@
     "bitDepth": 24,
     "sampleRateHz": 48000,
     "channels": 1,
-    "targetPlatform": "Roblox",
-    "quality": {
-      "min": 0,
-      "max": 12,
-      "default": 12,
-      "step": 1,
-      "unit": "FLAC compression level",
-      "affectsAudioQuality": false
-    }
+    "targetPlatform": "Roblox"
   }
 }
