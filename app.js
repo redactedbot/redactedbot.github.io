@@ -19,7 +19,6 @@ let activeLogHandler = null;
 let activeProgressHandler = null;
 let busy = false;
 
-$('year').textContent = String(new Date().getFullYear());
 
 function humanBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
