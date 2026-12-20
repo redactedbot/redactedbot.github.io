@@ -12,7 +12,7 @@ const els = {
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
-  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultNote: $('resultNote'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
+  errorPanel: $('errorPanel'), errorMessage: $('errorMessage'), resultPanel: $('resultPanel'), resultLufs: $('resultLufs'), resultPeak: $('resultPeak'), resultRate: $('resultRate'), resultProfile: $('resultProfile'), resultTonalEq: $('resultTonalEq'), resultRms: $('resultRms'), resultCrest: $('resultCrest'), resultDc: $('resultDc'), resultDuration: $('resultDuration'), resultStatus: $('resultStatus'), resultStatusText: $('resultStatusText'), resultAudio: $('resultAudio'), waveformCanvas: $('waveformCanvas'), playerPlay: $('playerPlay'), playerPlayIcon: $('playerPlayIcon'), playerPlayText: $('playerPlayText'), playerSeek: $('playerSeek'), playerCurrent: $('playerCurrent'), playerDuration: $('playerDuration'), downloadLink: $('downloadLink'), processAnother: $('processAnother')
 };
 
 let selectedFiles = [];
@@ -90,7 +90,7 @@ function drawWaveform() {
 
   for (let x = 0; x < pixelWidth; x++) {
     const firstPeak = Math.floor(x * peakCount / pixelWidth);
-    const afterLastPeak = Math.max(firstPeak + 1, Math.floor((x + 1) * peakCount / pixelWidth));
+    const afterLastPeak = Math.min(peakCount, Math.max(firstPeak + 1, Math.ceil((x + 1) * peakCount / pixelWidth)));
     let minimum = Infinity;
     let maximum = -Infinity;
     for (let peak = firstPeak; peak < Math.min(peakCount, afterLastPeak); peak++) {
@@ -198,6 +198,7 @@ function setProgress(stage, percent, detail = '') {
   els.progressPercent.textContent = `${safePercent}%`;
   els.progressBar.style.width = `${safePercent}%`;
   els.progressDetail.textContent = detail;
+  els.progressDetail.hidden = detail.length === 0;
 }
 
 const queueWaveformCache = new Map();
@@ -238,7 +239,7 @@ function drawQueueWaveform(canvas, peaks) {
   context.fillStyle = '#d94b78';
   for (let x = 0; x < width; x++) {
     const first = Math.floor(x * peakCount / width);
-    const after = Math.max(first + 1, Math.floor((x + 1) * peakCount / width));
+    const after = Math.min(peakCount, Math.max(first + 1, Math.ceil((x + 1) * peakCount / width)));
     let minimum = Infinity;
     let maximum = -Infinity;
     for (let index = first; index < Math.min(peakCount, after); index++) {
@@ -933,15 +934,13 @@ async function processSelectedFile() {
     let outputBytes = await engine.readFile(config.outputName);
     try { await engine.deleteFile(config.outputName); } catch {}
     if (!(outputBytes instanceof Uint8Array) || !outputBytes.byteLength) throw new Error('The export completed without creating an output file.');
-    const outputSize = outputBytes.byteLength;
     let outputBlob = new Blob([outputBytes], { type: mimeFor(settings.format) });
     outputBytes = null;
     masteredSamples = null;
     if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
     currentOutputUrl = URL.createObjectURL(outputBlob);
     outputBlob = null;
-    const originalStem = (filesToProcess[0].name.replace(/\.[^.]+$/, '') || 'audio').replace(/[^a-z0-9_-]+/gi, '-');
-    const downloadName = `${originalStem}${filesToProcess.length > 1 ? '-combined' : ''}.${settings.format}`;
+    const downloadName = `Audio.${settings.format}`;
     els.downloadLink.href = currentOutputUrl;
     els.downloadLink.download = downloadName;
     els.resultAudio.src = currentOutputUrl;
@@ -972,21 +971,7 @@ async function processSelectedFile() {
       && finalMetrics.measuredPeak >= processed.ceiling - 0.05 && loudnessError > 0;
     els.resultStatus.classList.toggle('warning', !fullyVerified);
     els.resultStatusText.textContent = fullyVerified ? 'Targets verified' : 'Review levels';
-    const statusNotes = [
-      `Requested ${settings.targetLufs.toFixed(2)} LUFS; decoded export measured ${finalMetrics.measuredLufs.toFixed(2)} LUFS.`,
-      `Sample peak: ${finalMetrics.measuredPeak.toFixed(2)} dBFS.`
-    ];
-    if (ceilingLimited) {
-      statusNotes.push('The peak ceiling prevented the requested loudness from being reached.');
-    } else if (!loudnessMet) {
-      statusNotes.push(`The loudness target remained outside the ±0.05 LU tolerance after ${maxLevelPasses} encode/decode checks.`);
-    }
-    if (!peakMet) {
-      statusNotes.push('The decoded sample peak is above the requested ceiling; do not treat this file as meeting that limit.');
-    }
-    els.resultNote.textContent = statusNotes.join(' ');
-    const completionDetail = `${downloadName} · ${fullyVerified ? 'both targets verified' : 'review the level result'} · ${finalMetrics.measuredLufs.toFixed(2)} LUFS · ${finalMetrics.measuredPeak.toFixed(2)} dBFS · ${humanBytes(outputSize)}`;
-    setProgress(fullyVerified ? 'Finished — targets verified' : 'Exported — review levels', 100, completionDetail);
+    setProgress(fullyVerified ? 'Finished' : 'Exported — review levels', 100);
     els.processButtonText.textContent = 'Master created';
   } catch (error) {
     setError(error?.message || 'Something went wrong while processing this file.');
