@@ -9,6 +9,9 @@ const required = [
   'ffmpeg-worker.js',
   'assets/manifest.webmanifest',
   'config/export-formats.json',
+  'config/level-targets.json',
+  'docs/audio-levels.md',
+  'tests/audio-math.test.mjs',
   'tests/project.test.mjs'
 ];
 
