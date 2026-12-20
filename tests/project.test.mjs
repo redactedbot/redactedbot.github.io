@@ -149,7 +149,7 @@ test('iPad Safari uses the lower-memory audio path', async () => {
   assert.match(processor, /if \(format === 'ogg'\) return Math\.min\(sourceRate, 192000\)/);
   assert.doesNotMatch(processor, /mobileRateLimit/);
   assert.match(processor, /settings\.mobileMemoryMode \? 8 : 30/);
-  assert.match(processor, /analyzeProfile\(mono, fs, settings\.mobileMemoryMode \? 8 : 30\)/);
+  assert.match(processor, /analyzeProfile\(mono, fs, analysisSeconds\)/);
   assert.match(processor, /upperAbs = null/);
   assert.match(processor, /combinedEst = null/);
   assert.match(css, /@media \(orientation: landscape\) and \(max-height: 640px\)/);
@@ -386,7 +386,7 @@ test('multiple audio and video files can be queued and reordered before a single
   assert.match(app, /const filesToProcess = \[\.\.\.selectedFiles\]/);
   assert.match(app, /const decodedParts = \[\]/);
   assert.match(app, /decodeArgs\.push\('-ar', String\(sourceRate\)\)/);
-  assert.match(app, /samples\.set\(part\.samples, sampleOffset\)/);
+  assert.match(app, /const trackSamples = trimmedParts\.map\(\(part\) => part\.samples\.slice\(\)\)/);
   assert.match(app, /moveUp\.addEventListener\('click', \(\) => moveSelectedFile\(index, -1\)\)/);
   assert.match(app, /moveDown\.addEventListener\('click', \(\) => moveSelectedFile\(index, 1\)\)/);
   assert.match(app, /moveUp\.addEventListener\('click', \(\) => moveSelectedFile\(index, -1\)\)/);
