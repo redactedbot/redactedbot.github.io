@@ -12,6 +12,12 @@ Redacted Bot measures the decoded export, not just the pre-encode master. The mo
 
 Clips shorter than 400 ms use one partial measurement block as a practical fallback. This is deliberately disclosed because the recommendation defines complete 400 ms gating blocks.
 
+## Sample-rate handling
+
+The processor uses the source file's decoded sample rate for WAV, FLAC and OGG/Vorbis. It does not default these formats to 44.1 kHz or cap them on iPad. The raw PCM sample rate is passed explicitly to FFmpeg because raw PCM has no container header from which to read it.
+
+Some encoders expose restricted input rates. MP3 uses a supported rate from the libmp3lame encoder list; AAC/M4A and Opus are mapped to a supported encoder rate. The nearest supported rate is selected only for those codec exceptions. The result panel reports the rate read back from the decoded export, so it shows the actual file rate rather than the requested or assumed rate.
+
 ## Peak ceiling
 
 The peak field is a **sample-peak ceiling** expressed in dBFS. The accepted range is -30 to 0 dBFS; positive ceiling values are rejected. A ceiling is a maximum, not a target the signal must reach. When the requested loudness and peak ceiling conflict, the peak ceiling takes priority.
