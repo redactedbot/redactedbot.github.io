@@ -1,6 +1,8 @@
 import { drawWaveform } from './waveform.js';
 
 const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
+const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -241,6 +243,10 @@ async function ensureFFmpeg() {
     const wasmURL = await fetchAsBlobURL(`${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm');
     const instance = new FFmpegBrowserClient();
     await instance.load({ coreURL, wasmURL });
+    // The worker has imported the core and instantiated WebAssembly; the
+    // temporary source URLs are no longer needed and can release their blobs.
+    for (const url of ffmpegCoreBlobURLs) URL.revokeObjectURL(url);
+    ffmpegCoreBlobURLs = [];
     ffmpeg = instance;
     return instance;
   })();
@@ -311,8 +317,11 @@ async function measureEncodedOutput(engine, outputName) {
     if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) {
       throw new Error('The finished export returned incomplete data during its level check.');
     }
-    const samplesBuffer = decodedBytes.buffer.slice(decodedBytes.byteOffset, decodedBytes.byteOffset + decodedBytes.byteLength);
-    const samples = new Float32Array(samplesBuffer);
+    const samples = decodedBytes.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0
+      ? new Float32Array(decodedBytes.buffer, decodedBytes.byteOffset, decodedBytes.byteLength / Float32Array.BYTES_PER_ELEMENT)
+      : new Float32Array(decodedBytes.slice().buffer);
+    decodedBytes = null;
+    try { await engine.deleteFile(decodedName); } catch {}
     const sampleCount = samples.length;
     const measurementWorker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     try {
@@ -410,15 +419,32 @@ async function processSelectedFile() {
     ]);
     if (decodeCode !== 0) throw new Error('The audio file could not be decoded. Try a standard MP3, WAV, FLAC, OGG, M4A or AAC file.');
     if (!sourceRate) throw new Error('The source sample rate could not be read from the file.');
-    const decodedBytes = await engine.readFile(rawName);
+    let decodedBytes = await engine.readFile(rawName);
     if (!(decodedBytes instanceof Uint8Array) || decodedBytes.byteLength < 4 || decodedBytes.byteLength % 4 !== 0) throw new Error('The decoded audio data is empty or incomplete.');
-    const samplesBuffer = decodedBytes.buffer.slice(decodedBytes.byteOffset, decodedBytes.byteOffset + decodedBytes.byteLength);
-    let samples = new Float32Array(samplesBuffer);
+    let samples;
+    if (decodedBytes.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0) {
+      // FFmpeg's readFile buffer is transferred from its worker. View it
+      // directly instead of making a second full-track copy on the main thread.
+      samples = new Float32Array(decodedBytes.buffer, decodedBytes.byteOffset, decodedBytes.byteLength / Float32Array.BYTES_PER_ELEMENT);
+    } else {
+      const alignedBytes = decodedBytes.slice();
+      samples = new Float32Array(alignedBytes.buffer);
+    }
+    decodedBytes = null;
+    // These inputs have already been decoded. Remove their virtual FS copies
+    // before the DSP worker allocates its working buffers.
+    try { await engine.deleteFile(rawName); } catch {}
+    try { await engine.deleteFile(inputName); } catch {}
     if (!samples.length) throw new Error('The audio track contains no samples.');
     setProgress('Starting adaptive processing', 12, `${formatDuration(samples.length / sourceRate)} · ${sourceRate.toLocaleString()} Hz`);
     worker = new Worker(new URL('./processor.js', import.meta.url), { type: 'module' });
     activeWorker = worker;
-    const processed = await waitForWorker(worker, samples, sourceRate, { format: settings.format, targetLufs: settings.targetLufs, targetDbfs: settings.targetDbfs });
+    const processed = await waitForWorker(worker, samples, sourceRate, {
+      format: settings.format,
+      targetLufs: settings.targetLufs,
+      targetDbfs: settings.targetDbfs,
+      mobileMemoryMode: IS_IOS_DEVICE,
+    });
     worker.terminate();
     worker = null;
     activeWorker = null;
@@ -426,7 +452,8 @@ async function processSelectedFile() {
 
     // Keep one untouched copy of the processed master. Each correction pass
     // starts from these samples so the file is never repeatedly lossy-encoded.
-    const masteredSamples = new Float32Array(processed.samples);
+    let masteredSamples = new Float32Array(processed.samples);
+    processed.samples = null;
     const config = outputConfig(settings);
     const args = [...config.args];
     const sampleRateIndex = args.indexOf('44100');
@@ -466,11 +493,15 @@ async function processSelectedFile() {
       gainCorrectionDb += Math.max(-6, Math.min(6, correctionDb));
     }
 
-    const outputBytes = await engine.readFile(config.outputName);
+    let outputBytes = await engine.readFile(config.outputName);
     if (!(outputBytes instanceof Uint8Array) || !outputBytes.byteLength) throw new Error('The export completed without creating an output file.');
-    const outputBlob = new Blob([outputBytes], { type: mimeFor(settings.format) });
+    const outputSize = outputBytes.byteLength;
+    let outputBlob = new Blob([outputBytes], { type: mimeFor(settings.format) });
+    outputBytes = null;
+    masteredSamples = null;
     if (currentOutputUrl) URL.revokeObjectURL(currentOutputUrl);
     currentOutputUrl = URL.createObjectURL(outputBlob);
+    outputBlob = null;
     const originalStem = selectedFile.name.replace(/\.[^.]+$/, '') || 'audio';
     const downloadName = `${originalStem}_mastered.${settings.format}`;
     els.downloadLink.href = currentOutputUrl;
@@ -509,7 +540,7 @@ async function processSelectedFile() {
       statusNotes.push('The decoded sample peak is above the requested ceiling; do not treat this file as meeting that limit.');
     }
     els.resultNote.textContent = statusNotes.join(' ');
-    const completionDetail = `${downloadName} · ${fullyVerified ? 'both targets verified' : 'review the level result'} · ${finalMetrics.measuredLufs.toFixed(2)} LUFS · ${finalMetrics.measuredPeak.toFixed(2)} dBFS · ${humanBytes(outputBlob.size)}`;
+    const completionDetail = `${downloadName} · ${fullyVerified ? 'both targets verified' : 'review the level result'} · ${finalMetrics.measuredLufs.toFixed(2)} LUFS · ${finalMetrics.measuredPeak.toFixed(2)} dBFS · ${humanBytes(outputSize)}`;
     setProgress(fullyVerified ? 'Finished — targets verified' : 'Exported — review levels', 100, completionDetail);
     els.processButtonText.textContent = 'Master created';
   } catch (error) {
