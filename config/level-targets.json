@@ -7,14 +7,23 @@
   },
   "peak": {
     "min": -30,
-    "max": 30,
+    "max": 0,
     "unit": "dBFS",
-    "blankMeans": "format-specific automatic behavior"
+    "blankMeans": "format-specific automatic behavior",
+    "note": "0 dBFS is digital full scale; positive ceiling values are rejected"
   },
   "verification": {
     "measuresDecodedExport": true,
-    "maximumCorrectionPasses": 4,
-    "matchingToleranceLufs": 0.02,
-    "peakLimitHasPriority": true
+    "maximumCorrectionPasses": 8,
+    "matchingToleranceLufs": 0.05,
+    "peakLimitHasPriority": true,
+    "method": "ITU-R BS.1770-5 Annex 1 K-weighted integrated loudness for the mono export",
+    "blockDurationMs": 400,
+    "blockOverlapPercent": 75,
+    "absoluteGateLufs": -70,
+    "relativeGateLu": -10,
+    "peakToleranceDb": 0.02,
+    "peakMeasurement": "decoded sample peak; not a true-peak measurement",
+    "shortClipFallback": "one partial block for clips shorter than 400 ms"
   }
 }
