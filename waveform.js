@@ -103,10 +103,10 @@ export function trimBoundarySilence(samples, sampleRate, options = {}) {
 
   const leadingFrames = firstActiveFrame;
   const trailingFrames = frameCount - lastActiveFrame - 1;
-  const startSample = leadingFrames >= minimumSilenceFrames ? firstActiveFrame * frameSize : 0;
-  const endSample = trailingFrames >= minimumSilenceFrames
-    ? Math.min(samples.length, (lastActiveFrame + 1) * frameSize)
-    : samples.length;
+  const startSample = options.trimStart !== false && leadingFrames >= minimumSilenceFrames
+    ? firstActiveFrame * frameSize : 0;
+  const endSample = options.trimEnd !== false && trailingFrames >= minimumSilenceFrames
+    ? Math.min(samples.length, (lastActiveFrame + 1) * frameSize) : samples.length;
   const safeEnd = Math.max(startSample, endSample);
   return {
     samples: samples.slice(startSample, safeEnd),
