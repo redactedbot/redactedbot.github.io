@@ -7,7 +7,7 @@ const IS_IOS_DEVICE = /iPad|iPhone|iPod/.test(navigator.userAgent)
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), selectedFilesList: $('selectedFilesList'), removeFile: $('removeFile'),
+  fileInput: $('fileInput'), dropZone: $('dropZone'), selectedFile: $('selectedFile'), fileName: $('fileName'), fileMeta: $('fileMeta'), selectedFilesList: $('selectedFilesList'), addMoreFiles: $('addMoreFiles'), removeFile: $('removeFile'),
   format: $('format'), formatDescription: $('formatDescription'), qualityCard: $('qualityCard'), qualityControl: $('qualityControl'), quality: $('quality'), qualityValue: $('qualityValue'), qualityHelp: $('qualityHelp'), mp3ModeWrap: $('mp3ModeWrap'), mp3Mode: $('mp3Mode'),
   targetLufs: $('targetLufs'), targetDbfs: $('targetDbfs'), ceilingHelp: $('ceilingHelp'), processButton: $('processButton'), processButtonText: $('processButtonText'),
   progressPanel: $('progressPanel'), progressStage: $('progressStage'), progressPercent: $('progressPercent'), progressBar: $('progressBar'), progressDetail: $('progressDetail'),
@@ -666,10 +666,6 @@ async function processSelectedFile() {
   setProcessingLock(true);
   els.processButtonText.textContent = 'Processing audio…';
   els.progressPanel.hidden = false;
-  const baseName = 'audio-source';
-  const fileExt = (selectedFile.name.match(/\.([a-z0-9]+)$/i)?.[1] || 'audio').toLowerCase().replace(/[^a-z0-9]/g, '') || 'audio';
-  const inputName = `${baseName}.${fileExt}`;
-  const rawName = 'decoded-source.f32';
   const masterName = 'master.f32';
   const verifyName = 'level-check.f32';
   let worker = null;
@@ -845,7 +841,12 @@ async function processSelectedFile() {
     try { if (worker) worker.terminate(); } catch {}
     activeWorker = null;
     if (ffmpeg) {
-      for (const filename of [inputName, rawName, masterName, verifyName, `mastered-audio.${settings.format}`]) {
+      const cleanupNames = [masterName, verifyName, `mastered-audio.${settings.format}`];
+      for (let index = 0; index < filesToProcess.length; index++) {
+        const extension = (filesToProcess[index].name.match(/\.([a-z0-9]+)$/i)?.[1] || 'audio').toLowerCase().replace(/[^a-z0-9]/g, '') || 'audio';
+        cleanupNames.push(`audio-source-${index}.${extension}`, `decoded-source-${index}.f32`);
+      }
+      for (const filename of cleanupNames) {
         try { await ffmpeg.deleteFile(filename); } catch {}
       }
     }
@@ -867,6 +868,7 @@ for (const type of ['dragleave', 'drop']) els.dropZone.addEventListener(type, (e
 els.dropZone.addEventListener('drop', (event) => {
   for (const file of Array.from(event.dataTransfer?.files || [])) updateFile(file);
 });
+els.addMoreFiles.addEventListener('click', () => { if (!busy) els.fileInput.click(); });
 els.removeFile.addEventListener('click', resetFileSelection);
 els.processAnother.addEventListener('click', resetFileSelection);
 els.format.addEventListener('change', () => {
