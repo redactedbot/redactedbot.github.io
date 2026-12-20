@@ -103,13 +103,16 @@ test('processing locks every editing and playback control until processing ends'
   ]) assert.ok(app.includes(snippet), 'app.js should contain: ' + snippet);
 });
 
-test('waveform retains full-precision peaks from the decoded exported file', async () => {
+test('waveform plots the actual signed sample range from each decoded export segment', async () => {
   const app = await read('app.js');
   assert.ok(app.includes('const waveformPeaks = createWaveformPeaks(samples)'));
-  assert.ok(app.includes('return rawPeaks;'));
-  assert.ok(app.includes('maximumPeak > 0 ? peaks[i] / maximumPeak : 0'));
-  assert.equal(app.includes('new Uint8Array(barCount)'), false);
-  assert.equal(app.includes('Math.round(rawPeaks[bar] / maximum * 255)'), false);
+  assert.ok(app.includes('const waveform = new Float32Array(barCount * 2)'));
+  assert.ok(app.includes('waveform[bar * 2] = minimum'));
+  assert.ok(app.includes('waveform[bar * 2 + 1] = maximum'));
+  assert.ok(app.includes('const minimum = Math.max(-1, Math.min(1, waveform[i * 2]))'));
+  assert.ok(app.includes('const maximum = Math.max(-1, Math.min(1, waveform[i * 2 + 1]))'));
+  assert.ok(app.includes('context.fillRect(x, top, barWidth, Math.max(1, bottom - top))'));
+  assert.equal(app.includes('maximumPeak > 0 ? peaks[i] / maximumPeak : 0'), false);
 });
 
 test('layout reflows at tablet, phone and short landscape sizes without fixed-height clipping', async () => {
